@@ -1,0 +1,65 @@
+package com.jaime.addtracksspotifynowplaying.debug
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import com.jaime.addtracksspotifynowplaying.appContainer
+import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
+import com.jaime.addtracksspotifynowplaying.core.TitleParser
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/**
+ * DEBUG ONLY. Feeds a Now Playing-style title into the same pipeline the listener uses.
+ *
+ * ```
+ * adb shell am broadcast -a com.jaime.addtracksspotifynowplaying.debug.INJECT \
+ *   -n com.jaime.addtracksspotifynowplaying/.debug.DebugNowPlayingReceiver \
+ *   --es title "Song by Artist" [--es lang en] [--es pkg com.google.android.as] [--es mode notify]
+ * ```
+ * Modes:
+ * - `notify` (default): exactly what a posted notification does (filter, debounce, parse, recognize).
+ * - `process`: same without the last-song debounce (history dedup still applies).
+ * - `preview`: filter + parse + Spotify search only; nothing added, nothing recorded.
+ *
+ * Results are logged with tag `NowPlayingDebug`.
+ */
+class DebugNowPlayingReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val title = intent.getStringExtra("title")
+        val lang = intent.getStringExtra("lang") ?: Locale.getDefault().language
+        val pkg = intent.getStringExtra("pkg") ?: NotificationFilter.NOW_PLAYING_PACKAGE_30
+        val mode = intent.getStringExtra("mode") ?: "notify"
+        val container = context.appContainer
+        val pending = goAsync()
+        container.appScope.launch {
+            try {
+                val result = when (mode) {
+                    "process" -> container.processor.process(title.orEmpty(), lang)
+                    "preview" -> {
+                        if (!NotificationFilter.isNowPlaying(pkg, android.os.Build.VERSION.SDK_INT) || title == null) {
+                            "Ignored"
+                        } else {
+                            val separator = TitleParser.separatorFor(lang)
+                            val preview = container.spotify.searchPreview(title, separator)
+                            "Preview(separator=${separator?.let { "\"$it\"" }}, match=${preview.match}, uri=${preview.uri})\n" +
+                                preview.report
+                        }
+                    }
+                    else -> container.processor.onNotification(pkg, title, lang)
+                }
+                Log.i(TAG, "mode=$mode lang=$lang title=\"$title\" -> $result")
+            } catch (e: Exception) {
+                Log.e(TAG, "Injection failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "NowPlayingDebug"
+    }
+}

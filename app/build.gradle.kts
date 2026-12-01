@@ -44,6 +44,20 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // TEST ONLY, never published: the release configuration (R8 + resource shrinking) plus the
+        // debug injection hook, signed with the local debug key, to verify R8 on a device.
+        create("r8Test") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
+    }
+
+    sourceSets {
+        getByName("r8Test") {
+            kotlin.srcDir("src/debug/java")
+            manifest.srcFile("src/debug/AndroidManifest.xml")
+        }
     }
 
     testOptions {

@@ -105,6 +105,19 @@ class SpotifyRepository(
         return RecognitionFlow.process(title, date, songs, Recognizer(separator))
     }
 
+    /** Search only (no playlist add, no history write); used by the debug injection hook. */
+    suspend fun searchPreview(title: String, separator: String?): SearchPreview {
+        val recognizer = Recognizer(separator)
+        val track = recognizer.find(title)
+        return SearchPreview(
+            match = track?.let { RecognitionFlow.displayName(it.name, it.artistNames) },
+            uri = track?.trackUri,
+            report = recognizer.info().orEmpty(),
+        )
+    }
+
+    data class SearchPreview(val match: String?, val uri: String?, val report: String)
+
     private inner class Recognizer(private val separator: String?) : RecognitionFlow.SuspendSpotify<SpotifyTrack> {
         private val report = StringBuilder()
 
@@ -125,8 +138,10 @@ class SpotifyRepository(
                 return
             }
             // As before, a failed add is logged and the song is still recorded.
-            val result = apiCall { api.addItems(playlistId, AddItemsBody(listOf(uri))) }
-            if (result is ApiResult.Failure) Log.w(TAG, "Add to playlist failed: $result")
+            when (val result = apiCall { api.addItems(playlistId, AddItemsBody(listOf(uri))) }) {
+                is ApiResult.Success -> Log.i(TAG, "Added $uri (${track.name}) to the playlist")
+                is ApiResult.Failure -> Log.w(TAG, "Add to playlist failed: $result")
+            }
         }
     }
 

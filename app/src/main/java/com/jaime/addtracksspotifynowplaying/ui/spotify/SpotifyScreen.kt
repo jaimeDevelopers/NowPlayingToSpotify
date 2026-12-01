@@ -1,6 +1,7 @@
 package com.jaime.addtracksspotifynowplaying.ui.spotify
 
 import android.app.Activity
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,8 @@ fun SpotifyScreen(viewModel: SpotifyViewModel, modifier: Modifier = Modifier) {
 
     val loginLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val response = AuthorizationClient.getResponse(result.resultCode, result.data)
+        // Never log the code itself.
+        Log.i("SpotifyLogin", "Auth result: resultCode=${result.resultCode} type=${response.type} error=${response.error}")
         if (response.type == AuthorizationResponse.Type.CODE) {
             response.code?.let(viewModel::onAuthCode) ?: viewModel.onAuthError(response.error)
         } else {

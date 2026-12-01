@@ -23,6 +23,7 @@ class AppContainer(context: Context) {
     val network = SpotifyNetwork(settings)
     val spotify = SpotifyRepository(network.api, settings, songs)
     val actions = SpotifyActions(this)
+    val processor = NowPlayingProcessor(settings, spotify)
 
     /** For work that must outlive a screen (playlist sync, login). Never cancelled. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

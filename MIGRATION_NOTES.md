@@ -180,6 +180,24 @@ MainActivity (Compose, Material 3)
 
 Merged manifest: `INTERNET`, `ACCESS_NETWORK_STATE`; listener declared with `BIND_NOTIFICATION_LISTENER_SERVICE`, exported, same name; `RedirectUriReceiverActivity` with the `spotify-sdk://auth` filter; `<queries>` contributed by the Spotify auth library. No new permissions, no analytics/trackers/ads.
 
+## Device verification — Pixel 3, Android 12 (2026-12-01, via adb)
+
+Debug-only tooling (never in release; verified the release APK contains no hook class, string or manifest entry):
+- `app/src/debug/.../DebugNowPlayingReceiver` feeds a title into `NowPlayingProcessor`, the same pipeline the listener uses (filter → debounce → TitleParser → RecognitionFlow). Protected by `android.permission.DUMP` (held by `adb shell`, not grantable to apps).
+  `adb shell "am broadcast -a com.jaime.addtracksspotifynowplaying.debug.INJECT -n com.jaime.addtracksspotifynowplaying/.debug.DebugNowPlayingReceiver --es title 'Song by Artist' [--es lang es] [--es mode notify|process|preview]"` — results in logcat tag `NowPlayingDebug`.
+- Build type `r8Test` = release config (R8 + shrinking) + the hook, debug-signed. TEST ONLY, never publish.
+
+| Step | Result |
+|---|---|
+| Notification access (`cmd notification allow_listener`) | PASS — listed in Live notification listeners, `Listener connected` |
+| Spotify login | **BLOCKED** — the Spotify app returns `AUTHENTICATION_SERVICE_UNAVAILABLE` instantly (no consent screen, no credentials asked), on debug and release builds alike. Most likely the debug-cert SHA-1 `3B:F0:FA:99:A7:48:6D:4A:41:19:6B:76:6E:50:FF:D1:B6:EF:59:D2` + package are not registered for the client id in the Spotify dashboard. |
+| Song pipeline (injection) | PASS for filter → debounce → parse → search → record → card in UI; identical re-injection `Debounced`; other package `Ignored`. Playlist add NOT verified (needs login). No track was added to any playlist. |
+| Sync | PASS for the guarded path (toast, history kept); reload from Spotify needs login |
+| Reboot | PASS — listener re-bound without opening the app (after first unlock; app is not direct-boot aware, as before), last-song state persisted, injection processed |
+| Languages (search strings) | PASS — en/es/de/fr/it/nl/pt separators and pl/ru/ja punctuation path produce exactly the characterized strings (dry-run `preview`) |
+| Release / R8 | PASS — release copy (debug-signed, scratchpad only) installs as update, UI/sync/login handoff work, listener re-binds; `r8Test`: injection, search sequence, debounce and reboot all work under R8 |
+| Crashes | none in any step |
+
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
 
