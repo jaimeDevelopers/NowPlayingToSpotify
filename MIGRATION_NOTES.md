@@ -258,6 +258,43 @@ Run them with `adb install -r` + `adb shell am instrument -w -e class com.jaime.
 - Real split-screen / freeform multi-window (approximated by resizing the display); predictive-back animation (needs gesture input).
 - Restricted-settings flow on a real sideloaded Android 13+ device (text and App-info button only).
 
+## UI & activity structure audit (before the 5.1 reorganization)
+
+### Activities (merged manifest)
+| Activity | Origin | Needed? |
+|---|---|---|
+| `.MainActivity` | app, launcher | yes (only app activity; class name must stay) |
+| `com.spotify.sdk.android.auth.LoginActivity` | Spotify auth library | yes (library-internal, not exported) |
+| `com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity` | library, filter declared by the app | yes (auth redirect `spotify-sdk://auth`) |
+| `androidx.activity.ComponentActivity` | `ui-test-manifest`, **debug only** | test host only, not in release |
+
+The app is already single-activity; nothing to remove. Navigation was a hand-written string back stack.
+
+### Screens, dialogs, paths (before)
+| Screen / dialog | Reached by | Buttons |
+|---|---|---|
+| Setup dialog (launch, while access missing) | automatic | "Settings" → in-app Settings, "No" → toast |
+| Home (history) | launch | ⚙ Settings, FAB "Synchronize", song card → detail; notices: "Open settings" (→ **main** system Settings), "Battery settings", "Dismiss" |
+| Song detail | card (screen on phones, pane on wide) | back |
+| Settings (flat list) | ⚙ | INFO (not tappable), Connect to spotify (→ Spotify screen), Enable notification listener (**blocked with a toast unless Spotify connected**), Switch greyed out? (API 33+), Report songs fails, Buy me a coffee, Send me an email, Do you like?, Check the code out |
+| Spotify screen | Settings → Connect to spotify | playlist name field (**syncs on every focus loss**), "synchronize the playlist", "Connect" |
+| Manual-instructions dialogs | failed settings intents | OK |
+
+### Findings
+- **Bug / dead end:** no button actually led to Notification access when it mattered: the setup dialog only opens in-app Settings, the Home notice opened the Settings home page, and the in-app entry refused with "Enable a music service" until Spotify was connected (verified on the Pixel 3; the entry itself opens the correct `NotificationAccessDetailsActivity`).
+- **Duplicates:** sync in the Home FAB and on the Spotify screen; two notification-access paths with different behavior.
+- **Confusing labels:** "Enable notification listener" (jargon), "INFO:" row, "Connect to spotify" vs "Connect", "Do you like?", "Song recognize by Google", typos ("Remmenber", "notificacion", "reponse"), Spotify screen titled with the app name, generic "Open settings".
+- **Missing state:** no visible Spotify connection status, no disconnect, no account name, no last sync time, no sync progress (toasts only), no way to see the detection rules.
+- **Tap depth:** connect + playlist + sync live 2–3 taps deep behind a screen whose title doesn't say what it is; notification access was effectively unreachable before connecting Spotify.
+- **i18n:** user-facing toasts were hard-coded English in Kotlin; no Spanish resources.
+
+### Decisions
+- **Single activity + Navigation 3** (stable 1.2.2): typed `@Serializable` keys, saveable back stack (rotation, fold, process death), predictive back via `NavDisplay`, per-entry ViewModels. No deep links (nothing external links into the app).
+- **Top app bar with a settings action, no bottom navigation / rail:** there is one primary destination (history); a bar or rail with one useful item adds chrome without value. Wide screens use list-detail for history (hinge-aware), settings stays one width-capped column.
+- **Onboarding checklist replaces the launch dialog:** Connect Spotify → Allow notification access → Sync, each with a direct action and live status; reachable again from a Home banner while incomplete.
+- **Settings hub with 6 sections** (Account, Notification access, Playlist, Detection, Help, About & support); simple actions inline, sub-screens only for Detection, Detect, Help/FAQ, Diagnostics. Search not added (≈20 rows).
+- One shared function opens Notification access from every entry point (no Spotify gating).
+
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
 
