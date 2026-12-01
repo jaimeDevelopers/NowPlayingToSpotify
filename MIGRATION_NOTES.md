@@ -474,7 +474,7 @@ Once, right after opening the sheet, two playlist syncs ran 0.36 s apart (log: t
 
 Commit note: ecba632 left the instrumented test sources uncompilable (MainScreensTest used the old insert signature; unit tests and assembleDebug were green); fixed in 4e89237. Every later commit was checked with assembleDebug + assembleDebugAndroidTest + unit tests (+ lint).
 
-## Fix this song — manual correction (branch `manual-correction`, NOT merged)
+## Fix this song — manual correction (merged into `kotlin-modernization` after the follow-up checks)
 
 Flow: song detail → **Fix this song** → search (prefilled: the title as the app would search it; for synced rows the stored track name) → results (name, artists, album; "More results" up to 50; no cover art: it would need an image library) → pick → confirmation ("… will be added" / "… will be removed, because this app added it" or "… stays in your playlist: this app did not add it") → progress → outcome text, **Retry** on errors (401 → "session expired", 429 → busy, network → offline, other → "Spotify did not accept the change"; the existing `ApiResult` types). The work runs on the app scope, so leaving the screen does not cut a change in half; state survives rotation (ViewModel per entry).
 
@@ -488,14 +488,14 @@ Flow: song detail → **Fix this song** → search (prefilled: the title as the 
 ### Rules (TrackCorrector)
 1. Read the whole playlist and the current user.
 2. Add the picked track unless that track ID is already in the playlist (dedup).
-3. Remove the old track only if ALL hold: the history row says this app added it (`addedByApp = 1`), it is in the playlist exactly once, and that copy was added by the current user. Otherwise it stays, and the outcome says why: not added by this app (synced/linked rows), unknown origin (rows from before schema v2), in the playlist more than once, added by someone else, or no longer there.
+3. Remove the old track automatically only if ALL hold: the history row says this app added it (`addedByApp = 1`), it is in the playlist exactly once, and that copy was added by the current user. Otherwise the app asks first (see "Follow-up decisions", 2); a track in the playlist more than once is never removed.
 4. Add before remove: a failure in between leaves both tracks, never neither; Retry skips the add (already there) and tries the removal again. After such a retry the new track is recorded as "not added by this app" (conservative: a later correction will not remove it).
 5. Update the history row (track, ID, added-by-app, a "Corrected by you on …" note) and store the correction.
 
 ### Correction lookup (the allowed recognition change)
 Before searching, recognition looks up a stored correction for exactly that Now Playing title (case-insensitive, no LIKE wildcards). If found, that track is used (no search; report line "Your correction: … (not searched)"), then the usual dedup/add applies. Other titles are searched normally. No correction is stored for synced rows (their title is the "Not detected" marker).
 
-### Schema v3 (additive) — tell before merging
+### Schema v3 (additive)
 Room auto-migration 2 → 3 adds a table; existing tables unchanged:
 `corrections (nowPlayingTitle TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, trackId TEXT NOT NULL, trackName TEXT NOT NULL, artists TEXT NOT NULL, createdAt INTEGER NOT NULL)`.
 `3.json` exported; `SongDatabaseMigrationTest` covers v1 → v3 and v2 → v3; `SchemaCompatibilityTest` pins v1, v2 and v3. No DataStore change.
@@ -508,6 +508,50 @@ Before (5 items): Bird Set Free (`44p0C72gL2FbjWbzkUFfTf`), Chandelier (`4VrWlk8
 1. Fix "Bohemian Rhapsody" → picked "Bohemian Rhapsody - Live Aid" (Queen). The row had been re-marked "not added by this app" by the unexplained sync (see Report section), so the dialog said it would stay. Result: **added** `spotify:track:0iL5gfXRAPHHMho1MSzZjK` (Live Aid, 10:10:58Z); **nothing removed**. Playlist: 6 items.
 2. Fix the same row back to the original (`2JiDi0qAXsPwhPqA2qaKGt`, identified by recording the same search): dialog said Live Aid would be removed because this app added it. Result: original **not added again** (already there), **removed** `spotify:track:0iL5gfXRAPHHMho1MSzZjK`. Playlist: the same 5 items, IDs and `added_at` as before.
 Net change to your playlist: none. The Live Aid version was added and then removed.
+
+## Follow-up decisions (2026-12-01)
+
+### 1. Merge of `manual-correction` (done, fast-forward, after these checks)
+- Migration tests with realistic rows (`SongDatabaseMigrationTest`): hand-built databases exactly as real installs left them (tables, Room master table with that version's identity hash, `user_version`), now 1 → 4, 2 → 4 and 3 → 4. Rows: recognized (multi-line search info), synced "Not detected", not found, all-NULL, Cyrillic, Japanese, emoji, `%`/`_` wildcards, quotes; v2/v3 rows with every combination of track ID and added-by-app (1 / 0 / NULL). **Every column of every row is read with plain SQL before and after and must be identical**; new columns are NULL; `user_version` and the identity hash equal the latest schema JSON; corrections survive 3 → 4. All pass.
+- `fallbackToDestructiveMigration` (any variant): **none** anywhere in `app/src`.
+- Schema JSONs committed: `app/schemas/com.jaime.addtracksspotifynowplaying.data.db.SongDatabase/1.json`, `2.json`, `3.json` and (decision 5) `4.json`.
+- On the Pixel 3 the real database went 3 → 4 with all 10 rows unchanged.
+
+### 2. Removing a track the app cannot prove it added
+No timestamp matching. "Fix this song" removes the old track by itself only when it is provably this app's single copy (row flag added-by-app, exactly one copy, added by the current user). Otherwise (synced rows, rows from before schema v2 — located by their exact stored name —, a copy added by someone else) the new track is added and then the app asks: **"I can't verify that this app added this track. Remove it anyway?"** with a one-line reason. **Cancel is the default**: it is the prominent button, and Back / tapping outside also keep the track. Only "Remove anyway" calls `TrackCorrector.removeConfirmed`, which re-reads the playlist and removes only if the track is still there exactly once. A track that is in the playlist more than once is never removed (the API would remove every copy). Tests: `TrackCorrectorTest` (16; no DELETE is sent in any unconfirmed case). Not exercised on the device (it needs one more add/remove on your playlist); the dialog text and buttons are in `FixSongScreen.RemoveAnywayDialog`.
+
+### 3. Settings → Help
+"Report a wrong song" (in-app report) stays the main entry; "Shared report spreadsheet — Public Google Sheet, opens in your browser" was added right below it.
+
+### 4. Privacy wording (applied, EN + ES)
+- About → Privacy summary: "No data is collected. Reports are only sent if you send them yourself." / "No se recoge ningún dato. Los informes solo se envían si los envías tú."
+- Privacy dialog, appended: "If you report a wrong song, you see the whole report first and it is sent only by your own email app, when you send it." / "Si informas de una canción incorrecta, ves el informe completo antes y solo se envía desde tu propia app de correo, cuando tú lo envías."
+
+Play listing, paste-ready (end of the full description):
+> **Privacy.** Now Playing to Spotify has no servers, analytics, trackers or ads. It reads only the Now Playing notification on your phone and talks only to Spotify, to search for the song and add it to your playlist. If a song is matched wrongly you can report it: you see the whole report first, and it is sent only from your own email app, when you choose to send it.
+
+> **Privacidad.** Now Playing to Spotify no tiene servidores, analíticas, rastreadores ni anuncios. Solo lee la notificación de Now Playing de tu teléfono y solo se comunica con Spotify, para buscar la canción y añadirla a tu lista. Si una canción se identifica mal, puedes informar de ello: ves el informe completo antes y solo se envía desde tu propia app de correo, cuando tú decides enviarlo.
+
+Data safety form, recommended answers (my reading of Play's definitions; please check them in the Play Console help before submitting):
+- "Does your app collect or share any of the required user data types?" → **No**. The developer receives nothing from the app; reports reach the developer only as an email the user writes and sends from their own email app (outside the app), which Play does not count as collection by the app.
+- If you prefer the conservative reading (song titles go from the phone to Spotify to search and add them to the user's own playlist): declare **App activity → Other actions**, Collected: yes, Shared: no (transfer to Spotify at the user's request, to the user's own account), Processed ephemerally: no, Required (core function), Purpose: App functionality.
+- "Is all of the user data collected by your app encrypted in transit?" → Yes (HTTPS only).
+- "Do you provide a way for users to request that their data is deleted?" → The app keeps its history only on the phone ("Reset detection history" deletes it; uninstalling deletes everything).
+
+### 5. Non-destructive playlist sync (schema v4)
+See commit fe53c7e. Behavior changes:
+- **Sync no longer wipes the history.** Before: every sync deleted all rows and reloaded the playlist as "Not detected", losing recognized titles, search info, track IDs and flags (that is how Bohemian Rhapsody and The River lost theirs). Now existing rows are kept as they are; only the new `inPlaylist` mark changes.
+- **Tracks removed on Spotify stay in the history**, shown as "No longer in your playlist". If the same track is recognized again under a *new* title it is added again (dedup follows the playlist); the *same* title is still processed only once.
+- **Titles processed before a sync are no longer processed again after it** (before, the wipe made the app search them again).
+- One "Not detected" row per playlist track (before: one per playlist entry, so a track in the playlist twice got two rows).
+- Pure "Not detected" duplicates are removed (the only deletion).
+- "Reset detection history" still deletes everything (explicit user action, unchanged).
+- The playlist is read completely before the history is touched; a failure changes nothing.
+
+Pixel 3 (real data): before the first merge sync the history had 10 rows: four tracks twice as pure placeholders (ids 16–22, plus 23 which carried the "Fix this song" note) — confirming the interleaved double sync seen earlier. Merge result: kept 6, removed 4 duplicate placeholders (19, 20, 21, 22), inserted 0, marked 5 in playlist; the "Sympathique" row kept its title, search info and added-by-app; the not-found row untouched. A second sync changed nothing. **Bohemian Rhapsody and The River:** their recognized titles are not in the app's data any more (no row, correction or search info holds them), so they stay "Not detected". (They were "Bohemian Rhapsody by Queen", recognized 09:41:21, and "The River by Bruce Springsteen", 08:08:58, per this session's logs — not app data; can be restored by hand if you want.)
+
+### 6. "Sympathique" by Pink Martini
+From the app's database (values not printed): the row has a real Now Playing title (not the "Not detected" marker) naming Pink Martini, a real search record ("My search …"), added-by-app = 1, recognized at 11:00:37 local; the playlist copy was added at 10:00:39Z (11:00:39 local). **It was a real detection** by the listener, not a test.
 
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
