@@ -35,6 +35,7 @@ class NowPlayingProcessorTest {
     private lateinit var scope: CoroutineScope
     private lateinit var processor: NowPlayingProcessor
     private lateinit var settings: AppSettings
+    private lateinit var network: SpotifyNetwork
 
     @Before
     fun setUp() = runBlocking {
@@ -44,7 +45,7 @@ class NowPlayingProcessorTest {
             PreferenceDataStoreFactory.create(scope = scope) { tmp.root.resolve("s.preferences_pb") },
         )
         settings.saveTokens("token", null)
-        val network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
+        network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
         processor = NowPlayingProcessor(settings, SpotifyRepository(network.api, settings, FakeSongStore()), clock = { 1234L })
     }
 
@@ -69,6 +70,53 @@ class NowPlayingProcessorTest {
     fun nowPlayingNotificationIsRecordedAsSeenEvenWithoutTitle() = runBlocking {
         assertEquals(Result.Ignored, processor.onNotification("com.google.intelligence.sense", MUSIC, null, "en"))
         assertEquals(1234L, settings.current().nowPlayingSeenAt)
+    }
+
+    @Test
+    fun unknownChannelOfAcceptedPackageIsRememberedOnceForTheHint() = runBlocking {
+        assertEquals(true, processor.needsWork("com.google.android.as", "new_music_channel"))
+        assertEquals(Result.Ignored, processor.onNotification("com.google.android.as", "new_music_channel", "Song by Artist", "en"))
+        assertEquals(setOf("new_music_channel"), settings.current().unmatchedChannels)
+        assertEquals(1234L, settings.current().unmatchedSince)
+        // Second time: rejected synchronously, no work at all.
+        assertEquals(false, processor.needsWork("com.google.android.as", "new_music_channel"))
+        // Known non-music channels never count.
+        assertEquals(false, processor.needsWork("com.google.android.as", "Captions"))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun matchingNotificationClearsTheHint() = runBlocking {
+        processor.onNotification("com.google.android.as", "new_music_channel", "x", "en")
+        processor.onNotification("com.google.android.as", MUSIC, null, "en")
+        assertEquals(emptySet<String>(), settings.current().unmatchedChannels)
+    }
+
+    @Test
+    fun userConfiguredChannelIsProcessed() = runBlocking {
+        settings.acceptDetected("com.oem.nowplaying", "oem_songs")
+        val custom = NowPlayingProcessor(
+            settings,
+            SpotifyRepository(network.api, settings, FakeSongStore()),
+            config = { kotlinx.coroutines.runBlocking { settings.current().detection } },
+            clock = { 1234L },
+        )
+        repeat(4) { server.enqueue(emptySearch()) }
+        assertEquals(Result.Processed(Outcome.NOT_FOUND), custom.onNotification("com.oem.nowplaying", "oem_songs", "Song by Artist", "en"))
+    }
+
+    @Test
+    fun seenTimestampIsWrittenAtMostHourly() = runBlocking {
+        var now = 1_000L
+        val p = NowPlayingProcessor(settings, SpotifyRepository(network.api, settings, FakeSongStore()), clock = { now })
+        p.onNotification("com.google.android.as", MUSIC, null, "en")
+        assertEquals(1_000L, settings.current().nowPlayingSeenAt)
+        now += 30 * 60 * 1000L
+        p.onNotification("com.google.android.as", MUSIC, null, "en")
+        assertEquals(1_000L, settings.current().nowPlayingSeenAt)
+        now += 31 * 60 * 1000L
+        p.onNotification("com.google.android.as", MUSIC, null, "en")
+        assertEquals(now, settings.current().nowPlayingSeenAt)
     }
 
     private fun emptySearch() = MockResponse.Builder()

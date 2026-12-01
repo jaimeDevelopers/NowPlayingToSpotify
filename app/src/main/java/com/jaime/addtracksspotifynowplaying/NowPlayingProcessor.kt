@@ -1,6 +1,7 @@
 package com.jaime.addtracksspotifynowplaying
 
 import android.util.Log
+import com.jaime.addtracksspotifynowplaying.core.DetectionConfig
 import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
 import com.jaime.addtracksspotifynowplaying.core.TitleParser
@@ -9,18 +10,24 @@ import com.jaime.addtracksspotifynowplaying.data.spotify.SpotifyRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * The listener pipeline: NotificationFilter -> debounce -> TitleParser -> RecognitionFlow.
+ * The listener pipeline: detection rules -> debounce -> TitleParser -> RecognitionFlow.
  * Shared by [GetNowPlayingNotifications] and the debug-only injection hook so both run the same code.
+ *
+ * Battery: rejections are decided synchronously ([needsWork]); disk writes for bookkeeping are
+ * throttled ("last seen" at most hourly, each unmatched channel id once).
  */
 class NowPlayingProcessor(
     private val settings: AppSettings,
     private val spotify: SpotifyRepository,
+    private val config: () -> DetectionConfig = { DetectionConfig.DEFAULT },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     sealed interface Result {
-        /** Not a Now Playing notification, or no title. */
+        /** Not a Now Playing song notification, or no title. */
         data object Ignored : Result
 
         /** Same title as the last processed one. */
@@ -30,6 +37,24 @@ class NowPlayingProcessor(
     }
 
     private val mutex = Mutex()
+    private val lastSeenWrite = AtomicLong(0L)
+    private val recordedUnmatched: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Cheap, synchronous pre-check for the listener: false means nothing to do at all (no coroutine,
+     * no I/O). True for matching notifications and for a not-yet-recorded unmatched channel.
+     */
+    fun needsWork(packageName: String?, channelId: String?): Boolean {
+        val cfg = config()
+        if (!cfg.matchesPackage(packageName)) return false
+        if (cfg.matchesChannel(channelId)) return true
+        return isNewUnmatched(channelId)
+    }
+
+    private fun isNewUnmatched(channelId: String?): Boolean =
+        channelId != null &&
+            DetectionConfig.KNOWN_NON_MUSIC_CHANNELS.none { it.equals(channelId, ignoreCase = true) } &&
+            channelId !in recordedUnmatched
 
     suspend fun onNotification(
         packageName: String?,
@@ -37,12 +62,19 @@ class NowPlayingProcessor(
         title: String?,
         language: String = Locale.getDefault().language,
     ): Result {
-        if (!NotificationFilter.isNowPlayingSong(packageName, channelId)) {
-            if (NotificationFilter.isNowPlayingPackage(packageName)) Log.d(TAG, "Ignoring channel $channelId")
+        val cfg = config()
+        if (!cfg.matchesPackage(packageName)) return Result.Ignored
+        if (!cfg.matchesChannel(channelId)) {
+            // Possibly Now Playing on a channel this phone uses differently: remember it (id only)
+            // so the app can suggest "Detect Now Playing" instead of dropping songs silently.
+            if (isNewUnmatched(channelId) && channelId != null) {
+                recordedUnmatched += channelId
+                settings.recordUnmatchedChannel(channelId, clock())
+                Log.i(TAG, "Now Playing package on unaccepted channel $channelId")
+            }
             return Result.Ignored
         }
-        // Proves Now Playing works on this device (drives the setup hints), even for repeats.
-        settings.markNowPlayingSeen(clock())
+        markSeen()
         if (title == null) return Result.Ignored
         return mutex.withLock {
             if (!settings.markIfNewSong(title, NotificationFilter::isNewSong)) {
@@ -51,6 +83,16 @@ class NowPlayingProcessor(
                 recognizeLocked(title, language)
             }
         }.also { Log.i(TAG, "Now Playing \"$title\" -> $it") }
+    }
+
+    /** Proves Now Playing works on this device (drives the setup hints). Written at most hourly. */
+    private suspend fun markSeen() {
+        val now = clock()
+        val last = lastSeenWrite.get()
+        if (last != 0L && now - last < SEEN_WRITE_INTERVAL_MS) return
+        if (!lastSeenWrite.compareAndSet(last, now)) return
+        settings.markNowPlayingSeen(now)
+        if (settings.current().unmatchedChannels.isNotEmpty()) settings.clearUnmatched()
     }
 
     /** Recognition without the last-song debounce (the history dedup still applies). */
@@ -62,5 +104,6 @@ class NowPlayingProcessor(
 
     private companion object {
         const val TAG = "NowPlayingProcessor"
+        const val SEEN_WRITE_INTERVAL_MS = 60 * 60 * 1000L
     }
 }

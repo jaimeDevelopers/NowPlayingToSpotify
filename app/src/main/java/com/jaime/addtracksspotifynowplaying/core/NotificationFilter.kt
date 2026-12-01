@@ -11,7 +11,7 @@ package com.jaime.addtracksspotifynowplaying.core
  * Both are accepted on every API level because the exact cut-over is undocumented.
  *
  * Android System Intelligence also posts unrelated notifications (Live Caption, model downloads), so
- * only the ambient-music channel is accepted. Before this filter those titles were treated as songs.
+ * only the ambient-music channel is accepted by default. Users can change both lists (DetectionConfig).
  */
 object NotificationFilter {
 
@@ -29,14 +29,14 @@ object NotificationFilter {
     fun isNowPlayingPackage(postingPackage: String?): Boolean =
         NOW_PLAYING_PACKAGES.any { it.equals(postingPackage, ignoreCase = true) }
 
-    /**
-     * @param channelId the notification channel; null only for notifications without a channel
-     * (impossible from API 26), in which case the package alone decides.
-     */
+    /** Default rules; the app uses the user-editable [DetectionConfig] stored in settings. */
     @JvmStatic
     fun isNowPlayingSong(postingPackage: String?, channelId: String?): Boolean =
-        isNowPlayingPackage(postingPackage) &&
-            (channelId == null || channelId.contains(MUSIC_CHANNEL_MARKER, ignoreCase = true))
+        DetectionConfig.DEFAULT.matches(postingPackage, channelId)
+
+    @JvmStatic
+    fun isNowPlayingSong(postingPackage: String?, channelId: String?, config: DetectionConfig): Boolean =
+        config.matches(postingPackage, channelId)
 
     /** Debounce: same title as the last processed one (case-insensitive) is ignored; null too. */
     @JvmStatic

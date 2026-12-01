@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.jaime.addtracksspotifynowplaying.core.DetectionConfig
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -42,6 +44,12 @@ data class Settings(
     /** Epoch millis of the last Now Playing music notification seen by the listener; null = never. */
     val nowPlayingSeenAt: Long?,
     val batteryHintDismissed: Boolean,
+    /** Which notifications count as songs (user-editable; defaults when never edited). */
+    val detection: DetectionConfig,
+    /** Channel ids from an accepted package that did not match, since [unmatchedSince]. Ids only, no text. */
+    val unmatchedChannels: Set<String>,
+    val unmatchedSince: Long?,
+    val unmatchedDismissed: Set<String>,
 )
 
 /** Access/refresh token storage used by the HTTP layer. */
@@ -70,6 +78,13 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
             lastSong = p[Keys.LAST_SONG],
             nowPlayingSeenAt = p[Keys.NOW_PLAYING_SEEN_AT],
             batteryHintDismissed = p[Keys.BATTERY_HINT_DISMISSED] ?: false,
+            detection = DetectionConfig(
+                packages = p[Keys.NP_PACKAGES] ?: DetectionConfig.DEFAULT.packages,
+                channels = p[Keys.NP_CHANNELS] ?: DetectionConfig.DEFAULT.channels,
+            ),
+            unmatchedChannels = p[Keys.NP_UNMATCHED] ?: emptySet(),
+            unmatchedSince = p[Keys.NP_UNMATCHED_SINCE],
+            unmatchedDismissed = p[Keys.NP_UNMATCHED_DISMISSED] ?: emptySet(),
         )
     }
 
@@ -107,6 +122,59 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         store.edit { it[Keys.NOW_PLAYING_SEEN_AT] = atMillis }
     }
 
+    suspend fun setDetectionPackages(packages: Set<String>) {
+        store.edit { it[Keys.NP_PACKAGES] = packages }
+    }
+
+    /** An empty set is stored as-is and means "any channel of an accepted package". */
+    suspend fun setDetectionChannels(channels: Set<String>) {
+        store.edit { it[Keys.NP_CHANNELS] = channels }
+    }
+
+    /** Adds a package and channel picked in "Detect Now Playing" (one tap). */
+    suspend fun acceptDetected(packageName: String, channelId: String?) {
+        store.edit {
+            it[Keys.NP_PACKAGES] = (it[Keys.NP_PACKAGES] ?: DetectionConfig.DEFAULT.packages) + packageName
+            val channels = it[Keys.NP_CHANNELS] ?: DetectionConfig.DEFAULT.channels
+            // Keep "any channel" (empty) as is; otherwise add the picked channel.
+            if (channelId != null && channels.isNotEmpty()) it[Keys.NP_CHANNELS] = channels + channelId
+            it.remove(Keys.NP_UNMATCHED)
+            it.remove(Keys.NP_UNMATCHED_SINCE)
+        }
+    }
+
+    suspend fun resetDetection() {
+        store.edit {
+            it.remove(Keys.NP_PACKAGES)
+            it.remove(Keys.NP_CHANNELS)
+            it.remove(Keys.NP_UNMATCHED)
+            it.remove(Keys.NP_UNMATCHED_SINCE)
+            it.remove(Keys.NP_UNMATCHED_DISMISSED)
+        }
+    }
+
+    /** Remembers a non-matching channel id from an accepted package (once per id). */
+    suspend fun recordUnmatchedChannel(channelId: String, atMillis: Long) {
+        store.edit {
+            val current = it[Keys.NP_UNMATCHED] ?: emptySet()
+            if (channelId !in current) {
+                it[Keys.NP_UNMATCHED] = current + channelId
+                if (it[Keys.NP_UNMATCHED_SINCE] == null) it[Keys.NP_UNMATCHED_SINCE] = atMillis
+            }
+        }
+    }
+
+    suspend fun clearUnmatched() {
+        store.edit {
+            it.remove(Keys.NP_UNMATCHED)
+            it.remove(Keys.NP_UNMATCHED_SINCE)
+        }
+    }
+
+    suspend fun dismissUnmatched(channels: Set<String>) {
+        store.edit { it[Keys.NP_UNMATCHED_DISMISSED] = (it[Keys.NP_UNMATCHED_DISMISSED] ?: emptySet()) + channels }
+    }
+
     suspend fun dismissBatteryHint() {
         store.edit { it[Keys.BATTERY_HINT_DISMISSED] = true }
     }
@@ -141,6 +209,11 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         // New in 5.1 (not present in the legacy prefs).
         val NOW_PLAYING_SEEN_AT = longPreferencesKey("now_playing_seen_at")
         val BATTERY_HINT_DISMISSED = booleanPreferencesKey("battery_hint_dismissed")
+        val NP_PACKAGES = stringSetPreferencesKey("np_packages")
+        val NP_CHANNELS = stringSetPreferencesKey("np_channels")
+        val NP_UNMATCHED = stringSetPreferencesKey("np_unmatched_channels")
+        val NP_UNMATCHED_SINCE = longPreferencesKey("np_unmatched_since")
+        val NP_UNMATCHED_DISMISSED = stringSetPreferencesKey("np_unmatched_dismissed")
     }
 
     companion object {

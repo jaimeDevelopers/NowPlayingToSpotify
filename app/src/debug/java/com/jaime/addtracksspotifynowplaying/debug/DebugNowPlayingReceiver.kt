@@ -40,7 +40,7 @@ class DebugNowPlayingReceiver : BroadcastReceiver() {
                 val result = when (mode) {
                     "process" -> container.processor.process(title.orEmpty(), lang)
                     "preview" -> {
-                        if (!NotificationFilter.isNowPlayingSong(pkg, channel) || title == null) {
+                        if (!container.detectionConfig.value.matches(pkg, channel) || title == null) {
                             "Ignored"
                         } else {
                             val separator = TitleParser.separatorFor(lang)
