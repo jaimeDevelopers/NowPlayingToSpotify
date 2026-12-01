@@ -193,6 +193,20 @@ class SongMatchingEvaluationTest {
         return m1 to m2
     }
 
+    /**
+     * The recordings must match the search plan the app sends today; otherwise they are stale and
+     * must be re-recorded (`--es mode record`). Also shows which cases a plan change affects.
+     */
+    @Test
+    fun recordingsMatchTheCurrentSearchPlan() {
+        val stale = (cases + holdout).filter { c ->
+            val plan = mutableListOf<Pair<String, String>>()
+            TrackSearchFlow.search(TitleParser.separatorFor(c.lang), c.title, TrackSearchFlow.Searcher<Any> { n, q -> plan += n to q; null })
+            plan.distinct() != c.queries.map { it.notification to it.query }
+        }
+        assertTrue("stale recordings: ${stale.map { it.id }}", stale.isEmpty())
+    }
+
     private fun resource(path: String): String =
         checkNotNull(javaClass.classLoader?.getResource(path)) { "missing test resource $path" }.readText()
 

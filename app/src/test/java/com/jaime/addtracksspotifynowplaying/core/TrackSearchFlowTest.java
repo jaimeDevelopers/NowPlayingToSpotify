@@ -46,11 +46,29 @@ public class TrackSearchFlowTest {
     }
 
     @Test
-    public void supportedLanguageWithoutSeparatorSearchesEmptyString() {
-        // Pre-existing quirk: the title is discarded and an empty query is sent.
+    public void supportedLanguageWithoutSeparatorSearchesTheFullTitle() {
+        // Was a quirk (an EMPTY query, so it always failed). Now the full title goes through the
+        // usual normalization (punctuation stripping) and the prefix fallbacks.
         Recorder r = new Recorder(null);
         assertNull(TrackSearchFlow.search(" by ", "Only a title", r));
-        assertEquals(Arrays.asList("|", "|"), r.calls);
+        assertEquals(Arrays.asList(
+                "Only a title|Only a title",
+                "Only a title|Only",
+                "Only a title|Only a",
+                "Only a title|Only a title"), r.calls);
+    }
+
+    @Test
+    public void supportedLanguageWithoutSeparatorCanFindTheSong() {
+        Recorder r = new Recorder("Sweet Dreams Eurythmics");
+        assertEquals("TRACK", TrackSearchFlow.search(" by ", "Sweet Dreams - Eurythmics", r));
+        assertEquals(Arrays.asList("Sweet Dreams Eurythmics|Sweet Dreams Eurythmics"), r.calls);
+    }
+
+    @Test
+    public void wrongCaseSeparatorIsTreatedLikeNoSeparator() {
+        Recorder r = new Recorder("Song BY Artist");
+        assertEquals("TRACK", TrackSearchFlow.search(" by ", "Song BY Artist", r));
     }
 
     @Test

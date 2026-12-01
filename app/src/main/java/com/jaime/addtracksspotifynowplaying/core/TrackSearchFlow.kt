@@ -33,8 +33,9 @@ object TrackSearchFlow {
                 yield(joined to joined)
                 yieldAll(unsupportedPlan(joined))
             } else {
-                // Pre-existing behavior: no separator found -> search an EMPTY string.
-                yieldAll(unsupportedPlan(""))
+                // No separator in the title: search the full title with the usual normalization
+                // (was a quirk: an EMPTY query was sent, so these songs always failed).
+                yieldAll(unsupportedPlan(title))
             }
         } else {
             yieldAll(unsupportedPlan(title))
