@@ -29,6 +29,27 @@ class SchemaCompatibilityTest {
         )
     }
 
+    /** Version 3 = version 2 unchanged + a new `corrections` table (additive only). */
+    @Test
+    fun version3OnlyAddsTheCorrectionsTable() {
+        val v3 = File("schemas/${SongDatabase::class.java.name}/3.json").readText()
+        assertTrue(
+            v3.contains(
+                "CREATE TABLE IF NOT EXISTS `\${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`nowPlayingSong` TEXT, `streamingSong` TEXT, `date` TEXT, `infoSearch` TEXT, " +
+                    "`spotifyTrackId` TEXT, `addedByApp` INTEGER)",
+            ),
+        )
+        assertTrue(v3.contains("\"tableName\": \"corrections\""))
+        assertTrue(
+            v3.contains(
+                "CREATE TABLE IF NOT EXISTS `\${TABLE_NAME}` (`nowPlayingTitle` TEXT NOT NULL COLLATE NOCASE, " +
+                    "`trackId` TEXT NOT NULL, `trackName` TEXT NOT NULL, `artists` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`nowPlayingTitle`))",
+            ),
+        )
+    }
+
     /** Version 2 = version 1 + two nullable columns at the end (additive only; see SongDatabaseMigrationTest). */
     @Test
     fun version2OnlyAddsNullableColumns() {

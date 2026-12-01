@@ -1,5 +1,7 @@
 package com.jaime.addtracksspotifynowplaying.ui.home
 
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -97,6 +99,7 @@ fun HomeScreen(
     onOpenOnboarding: () -> Unit,
     onOpenDetect: () -> Unit,
     onReport: (songId: Int) -> Unit = {},
+    onFix: (songId: Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     val songs = viewModel.songs.collectAsLazyPagingItems()
@@ -148,7 +151,7 @@ fun HomeScreen(
         val list = @Composable { modifier: Modifier ->
             SongList(songs, notices, twoPane, selectedSongId, onSongClick, onReport, modifier)
         }
-        val detail = @Composable { modifier: Modifier -> DetailPane(viewModel, selectedSongId, onReport, modifier) }
+        val detail = @Composable { modifier: Modifier -> DetailPane(viewModel, selectedSongId, onReport, onFix, modifier) }
 
         Box(
             Modifier
@@ -299,7 +302,7 @@ private fun SongList(
 }
 
 @Composable
-private fun DetailPane(viewModel: HomeViewModel, selectedSongId: Int?, onReport: (Int) -> Unit, modifier: Modifier) {
+private fun DetailPane(viewModel: HomeViewModel, selectedSongId: Int?, onReport: (Int) -> Unit, onFix: (Int) -> Unit, modifier: Modifier) {
     Box(modifier) {
         if (selectedSongId == null) {
             Text(
@@ -311,7 +314,7 @@ private fun DetailPane(viewModel: HomeViewModel, selectedSongId: Int?, onReport:
             val song by remember(selectedSongId) { viewModel.song(selectedSongId) }
                 .collectAsStateWithLifecycle(initialValue = null)
             // The Home FAB floats over this pane: leave room so the last lines can scroll clear of it.
-            song?.let { SongDetailContent(it, bottomSpace = FabClearance, onReport = { onReport(it.id) }) }
+            song?.let { SongDetailContent(it, bottomSpace = FabClearance, onReport = { onReport(it.id) }, onFix = { onFix(it.id) }) }
         }
     }
 }
@@ -363,7 +366,13 @@ private fun SongCard(song: Song?, selected: Boolean, onReport: () -> Unit, onCli
 
 /** Original SongDetails activity content. */
 @Composable
-fun SongDetailContent(song: Song, modifier: Modifier = Modifier, bottomSpace: Dp = 0.dp, onReport: (() -> Unit)? = null) {
+fun SongDetailContent(
+    song: Song,
+    modifier: Modifier = Modifier,
+    bottomSpace: Dp = 0.dp,
+    onReport: (() -> Unit)? = null,
+    onFix: (() -> Unit)? = null,
+) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -372,10 +381,9 @@ fun SongDetailContent(song: Song, modifier: Modifier = Modifier, bottomSpace: Dp
         DetailField(stringResource(R.string.detail_added), song.streamingName)
         DetailField(stringResource(R.string.detail_when), song.date)
         DetailField(stringResource(R.string.detail_info), song.infoSearch)
-        if (onReport != null) {
-            OutlinedButton(onClick = onReport, modifier = Modifier.padding(top = 8.dp)) {
-                Text(stringResource(R.string.report_title))
-            }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            if (onFix != null) Button(onClick = onFix) { Text(stringResource(R.string.fix_title)) }
+            if (onReport != null) OutlinedButton(onClick = onReport) { Text(stringResource(R.string.report_title)) }
         }
         if (bottomSpace > 0.dp) Spacer(Modifier.height(bottomSpace))
     }

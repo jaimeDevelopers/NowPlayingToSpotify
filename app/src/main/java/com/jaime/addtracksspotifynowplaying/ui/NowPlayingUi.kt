@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.ui
 
+import com.jaime.addtracksspotifynowplaying.ui.fix.FixSongScreen
 import com.jaime.addtracksspotifynowplaying.ui.report.ReportSheet
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -89,6 +90,7 @@ fun NowPlayingUi(backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.Ho
             onOpenOnboarding = { open(Route.Onboarding) },
             onOpenDetect = { open(Route.Detect) },
             onReport = report,
+            onFix = { open(Route.Fix(it)) },
         )
 
         NavDisplay(
@@ -106,7 +108,7 @@ fun NowPlayingUi(backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.Ho
                     } else {
                         SubScreen(stringResource(R.string.app_name), back) {
                             val song by remember(key.id) { homeViewModel.song(key.id) }.collectAsStateWithLifecycle(null)
-                            song?.let { SongDetailContent(it, onReport = { report(it.id) }) }
+                            song?.let { SongDetailContent(it, onReport = { report(it.id) }, onFix = { open(Route.Fix(it.id)) }) }
                         }
                     }
                 }
@@ -126,6 +128,7 @@ fun NowPlayingUi(backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.Ho
                 entry<Route.Detect> { DetectScreen(onBack = back) }
                 entry<Route.Help> { HelpScreen(onBack = back) }
                 entry<Route.Diagnostics> { DiagnosticsScreen(settingsViewModel, onBack = back) }
+                entry<Route.Fix> { key -> FixSongScreen(songId = key.songId, onBack = back) }
             },
         )
     }

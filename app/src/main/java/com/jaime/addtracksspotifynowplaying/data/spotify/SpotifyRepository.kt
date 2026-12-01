@@ -137,6 +137,17 @@ class SpotifyRepository(
         private val report = StringBuilder()
 
         override suspend fun find(title: String): SpotifyTrack? {
+            // A correction the user made for exactly this title wins over any search.
+            songs.findCorrection(title)?.let { c ->
+                report.append("Your correction: ").append(RecognitionFlow.displayName(c.trackName, c.artistNames)).append(" (not searched)")
+                return SpotifyTrack(
+                    id = c.trackId,
+                    name = c.trackName,
+                    artists = c.artistNames.map { SpotifyArtist(it) },
+                    type = "track",
+                    uri = "spotify:track:${c.trackId}",
+                )
+            }
             // Matching compares against the original title (song and artist separately); the search
             // strings themselves still come from TrackSearchFlow unchanged.
             val match = matcher.query(title, separator)

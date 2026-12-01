@@ -216,4 +216,36 @@
     <string name="report_more_options">More options for %1$s</string>
     <string name="row_report_wrong_title">Report a wrong song</string>
     <string name="row_report_wrong_summary">See the report first, then copy or email it</string>
+
+    <!-- Fix this song -->
+    <string name="fix_title">Fix this song</string>
+    <string name="fix_recognized">Recognized: %1$s</string>
+    <string name="fix_current">Currently: %1$s</string>
+    <string name="fix_search_label">Search Spotify</string>
+    <string name="fix_search">Search</string>
+    <string name="fix_more">More results</string>
+    <string name="fix_no_results">No songs found.</string>
+    <string name="fix_pick_hint">Pick the right song</string>
+    <string name="fix_working">Updating your playlist…</string>
+    <string name="fix_confirm_title">Replace this song?</string>
+    <string name="fix_confirm_add">“%1$s” will be added to your playlist (if it is not there yet).</string>
+    <string name="fix_confirm_remove">“%1$s” will be removed from it, because this app added it.</string>
+    <string name="fix_confirm_keep">“%1$s” stays in your playlist: this app did not add it.</string>
+    <string name="fix_confirm_action">Replace</string>
+    <string name="fix_done_title">Done</string>
+    <string name="fix_done_added">Added “%1$s” to your playlist.</string>
+    <string name="fix_done_already">“%1$s” was already in your playlist, so it was not added again.</string>
+    <string name="fix_removed">Removed “%1$s”, which this app had added.</string>
+    <string name="fix_kept_not_added">“%1$s” was not removed: this app did not add it to your playlist.</string>
+    <string name="fix_kept_unknown">“%1$s” was not removed: it was added by an older version of this app, which did not record that. Remove it in Spotify if you want.</string>
+    <string name="fix_kept_duplicates">“%1$s” was not removed: it is in your playlist more than once, and Spotify would remove every copy.</string>
+    <string name="fix_kept_someone_else">“%1$s” was not removed: someone else added it to this playlist.</string>
+    <string name="fix_not_in_playlist">“%1$s” was no longer in your playlist.</string>
+    <string name="fix_error_read">Could not read your playlist.</string>
+    <string name="fix_error_add">Could not add the song. Nothing was changed.</string>
+    <string name="fix_error_remove">The new song was added, but the old one could not be removed.</string>
+    <string name="fix_error_generic">Spotify did not accept the change.</string>
+    <string name="fix_error_no_playlist">Synchronize your playlist first.</string>
+    <string name="fix_error_song_missing">This song is no longer in the history.</string>
+    <string name="fix_retry">Retry</string>
 </resources>

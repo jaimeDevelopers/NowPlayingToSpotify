@@ -4,6 +4,7 @@ import retrofit2.http.Body
 import retrofit2.http.FieldMap
 import retrofit2.http.FormUrlEncoded
 import retrofit2.http.GET
+import retrofit2.http.HTTP
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -33,6 +34,21 @@ interface SpotifyWebApi {
 
     @POST("v1/playlists/{id}/items")
     suspend fun addItems(@Path("id") playlistId: String, @Body body: AddItemsBody): SnapshotResponse
+
+    /** Current snapshot, passed to [removeItems] so Spotify validates against the state we read. */
+    @GET("v1/playlists/{id}")
+    suspend fun playlistSnapshot(
+        @Path("id") playlistId: String,
+        @Query("fields") fields: String = "snapshot_id",
+    ): SnapshotResponse
+
+    /**
+     * Remove Playlist Items (DELETE /v1/playlists/{id}/items, scopes playlist-modify-public/private;
+     * checked against the official reference 2026-12-01). Removes by URI: there is no way to remove
+     * one specific occurrence, so callers must not use it when the URI appears more than once.
+     */
+    @HTTP(method = "DELETE", path = "v1/playlists/{id}/items", hasBody = true)
+    suspend fun removeItems(@Path("id") playlistId: String, @Body body: RemoveItemsBody): SnapshotResponse
 
     @GET("v1/search")
     suspend fun searchTracks(

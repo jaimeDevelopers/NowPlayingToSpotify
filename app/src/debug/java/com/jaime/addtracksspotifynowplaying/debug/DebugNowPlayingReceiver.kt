@@ -39,6 +39,18 @@ class DebugNowPlayingReceiver : BroadcastReceiver() {
             try {
                 val result = when (mode) {
                     "process" -> container.processor.process(title.orEmpty(), lang)
+                    // Current playlist content (positions, URIs, added_at, added by me?) for verification.
+                    "playlist" -> {
+                        val api = container.network.api
+                        val me = api.me().id
+                        val id = requireNotNull(container.settings.current().playlist?.id) { "no playlist" }
+                        val page = api.playlistItems(id, 50, 0)
+                        page.items.mapIndexed { i, e ->
+                            val t = e.trackOrNull()
+                            "#$i ${t?.trackUri} \"${t?.name}\" by ${t?.artistNames?.joinToString()} added_at=${e.addedAt} " +
+                                "added_by=${if (e.addedBy?.id == me) "me" else "other"}"
+                        }.joinToString("\n", prefix = "playlist total=${page.total}\n")
+                    }
                     // Real search results for the matching evaluation: --es id <case-id>
                     "record" -> MatchingRecorder.record(
                         container,

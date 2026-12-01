@@ -45,6 +45,31 @@ class SongDatabaseMigrationTest {
         db.close()
     }
 
+    /** An install with schema v2 (track-ID dedup, before corrections existed) upgrades to v3 keeping its rows. */
+    @Test
+    fun version2RowsSurviveTheUpgradeToVersion3() = runBlocking {
+        context.deleteDatabase(name)
+        val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null)
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `Song_table` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nowPlayingSong` TEXT, " +
+                "`streamingSong` TEXT, `date` TEXT, `infoSearch` TEXT, `spotifyTrackId` TEXT, `addedByApp` INTEGER)",
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '541e0f9b87bc5aaa401ae5d3fbd9a6dc')")
+        db.execSQL("INSERT INTO Song_table (nowPlayingSong, streamingSong, date, infoSearch, spotifyTrackId, addedByApp) VALUES ('T', 'T by: A', 'd', 'i', 'id1', 1)")
+        db.version = 2
+        db.close()
+
+        val room = Room.databaseBuilder(context, SongDatabase::class.java, name).allowMainThreadQueries().build()
+        try {
+            val song = requireNotNull(room.songDao().findByTrackId("id1"))
+            assertEquals(true, song.addedByApp)
+            assertNull(room.correctionDao().find("T"))
+        } finally {
+            room.close()
+        }
+    }
+
     @After
     fun cleanUp() {
         context.deleteDatabase(name)
@@ -68,12 +93,17 @@ class SongDatabaseMigrationTest {
             val added = requireNotNull(dao.findByTrackId("t1"))
             assertEquals("New by Artist", added.nowPlayingSong)
             assertEquals(true, added.addedByApp)
+
+            // v3: the corrections table exists and matches titles case-insensitively.
+            room.correctionDao().save(Correction("Song by Artist", "t9", "Right", "A${Correction.ARTIST_SEPARATOR}B", 1L))
+            assertEquals(listOf("A", "B"), room.correctionDao().find("SONG BY ARTIST")?.artistNames)
+            assertNull(room.correctionDao().find("Song by Artis%"))
         } finally {
             room.close()
         }
         val raw = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READONLY)
         try {
-            assertEquals(2, raw.version)
+            assertEquals(3, raw.version)
             raw.rawQuery("SELECT COUNT(*) FROM Song_table", null).use { c -> c.moveToFirst(); assertEquals(3, c.getInt(0)) }
         } finally {
             raw.close()

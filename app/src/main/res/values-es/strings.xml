@@ -214,4 +214,36 @@
     <string name="report_more_options">Más opciones para %1$s</string>
     <string name="row_report_wrong_title">Informar de una canción incorrecta</string>
     <string name="row_report_wrong_summary">Revisa el informe y luego cópialo o envíalo por correo</string>
+
+    <!-- Corregir esta canción -->
+    <string name="fix_title">Corregir esta canción</string>
+    <string name="fix_recognized">Reconocida: %1$s</string>
+    <string name="fix_current">Ahora: %1$s</string>
+    <string name="fix_search_label">Buscar en Spotify</string>
+    <string name="fix_search">Buscar</string>
+    <string name="fix_more">Más resultados</string>
+    <string name="fix_no_results">No se encontraron canciones.</string>
+    <string name="fix_pick_hint">Elige la canción correcta</string>
+    <string name="fix_working">Actualizando tu lista…</string>
+    <string name="fix_confirm_title">¿Sustituir esta canción?</string>
+    <string name="fix_confirm_add">Se añadirá «%1$s» a tu lista (si aún no está).</string>
+    <string name="fix_confirm_remove">Se quitará «%1$s» de ella, porque la añadió esta app.</string>
+    <string name="fix_confirm_keep">«%1$s» se queda en tu lista: no la añadió esta app.</string>
+    <string name="fix_confirm_action">Sustituir</string>
+    <string name="fix_done_title">Hecho</string>
+    <string name="fix_done_added">Se ha añadido «%1$s» a tu lista.</string>
+    <string name="fix_done_already">«%1$s» ya estaba en tu lista, así que no se ha añadido otra vez.</string>
+    <string name="fix_removed">Se ha quitado «%1$s», que había añadido esta app.</string>
+    <string name="fix_kept_not_added">No se ha quitado «%1$s»: esta app no la añadió a tu lista.</string>
+    <string name="fix_kept_unknown">No se ha quitado «%1$s»: la añadió una versión anterior de esta app, que no lo registraba. Quítala en Spotify si quieres.</string>
+    <string name="fix_kept_duplicates">No se ha quitado «%1$s»: está en tu lista más de una vez y Spotify quitaría todas las copias.</string>
+    <string name="fix_kept_someone_else">No se ha quitado «%1$s»: la añadió otra persona a esta lista.</string>
+    <string name="fix_not_in_playlist">«%1$s» ya no estaba en tu lista.</string>
+    <string name="fix_error_read">No se pudo leer tu lista.</string>
+    <string name="fix_error_add">No se pudo añadir la canción. No se ha cambiado nada.</string>
+    <string name="fix_error_remove">Se añadió la nueva canción, pero no se pudo quitar la anterior.</string>
+    <string name="fix_error_generic">Spotify no aceptó el cambio.</string>
+    <string name="fix_error_no_playlist">Sincroniza tu lista primero.</string>
+    <string name="fix_error_song_missing">Esta canción ya no está en el historial.</string>
+    <string name="fix_retry">Reintentar</string>
 </resources>

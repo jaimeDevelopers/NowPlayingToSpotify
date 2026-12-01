@@ -71,18 +71,59 @@ interface SongDao {
     @Query("SELECT * FROM Song_table WHERE id = :id")
     fun observe(id: Int): Flow<Song?>
 
+    @Query("SELECT * FROM Song_table WHERE id = :id")
+    suspend fun findById(id: Int): Song?
+
+    /** "Fix this song": the row now points to the corrected track. */
+    @Query(
+        "UPDATE Song_table SET streamingSong = :streaming, spotifyTrackId = :trackId, addedByApp = :addedByApp, " +
+            "infoSearch = :info WHERE id = :id",
+    )
+    suspend fun applyCorrection(id: Int, streaming: String, trackId: String, addedByApp: Boolean, info: String?)
+
     @Query("SELECT COUNT(*) FROM Song_table")
     fun count(): Flow<Int>
 }
 
+/**
+ * v3: a Now Playing title the user corrected, and the Spotify track it must map to. Looked up before
+ * searching, so the same wrong match is not made again (also after a sync wipes the history).
+ */
+@Entity(tableName = "corrections")
+data class Correction(
+    @PrimaryKey @ColumnInfo(name = "nowPlayingTitle", collate = ColumnInfo.NOCASE) val nowPlayingTitle: String,
+    @ColumnInfo(name = "trackId") val trackId: String,
+    @ColumnInfo(name = "trackName") val trackName: String,
+    /** Artist names joined with [ARTIST_SEPARATOR]. */
+    @ColumnInfo(name = "artists") val artists: String,
+    @ColumnInfo(name = "createdAt") val createdAt: Long,
+) {
+    val artistNames: List<String> get() = artists.split(ARTIST_SEPARATOR).filter { it.isNotEmpty() }
+
+    companion object {
+        const val ARTIST_SEPARATOR = "\u001F"
+    }
+}
+
+@Dao
+interface CorrectionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(correction: Correction)
+
+    /** Exact title, case-insensitive (column collation); no LIKE wildcards. */
+    @Query("SELECT * FROM corrections WHERE nowPlayingTitle = :title LIMIT 1")
+    suspend fun find(title: String): Correction?
+}
+
 @Database(
-    entities = [Song::class],
-    version = 2,
+    entities = [Song::class, Correction::class],
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class SongDatabase : RoomDatabase() {
     abstract fun songDao(): SongDao
+    abstract fun correctionDao(): CorrectionDao
 
     companion object {
         /** Same file name as before so existing history is kept. */

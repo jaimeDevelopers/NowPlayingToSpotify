@@ -3,6 +3,7 @@ package com.jaime.addtracksspotifynowplaying.data.spotify
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow.Outcome
+import com.jaime.addtracksspotifynowplaying.data.db.Correction
 import com.jaime.addtracksspotifynowplaying.data.db.Song
 import com.jaime.addtracksspotifynowplaying.data.db.SongStore
 import com.jaime.addtracksspotifynowplaying.data.settings.AppSettings
@@ -50,6 +51,21 @@ class FakeSongStore : SongStore {
 
     override suspend fun update(nowPlaying: String, streaming: String?, info: String?) {
         rows.replaceAll { if (it.streamingName == streaming) it.copy(nowPlayingSong = nowPlaying, infoSearch = info) else it }
+    }
+
+    val corrections = mutableListOf<Correction>()
+
+    override suspend fun findById(id: Int) = rows.firstOrNull { it.id == id }
+
+    override suspend fun applyCorrection(id: Int, streaming: String, trackId: String, addedByApp: Boolean, info: String?) {
+        rows.replaceAll { if (it.id == id) it.copy(streamingName = streaming, spotifyTrackId = trackId, addedByApp = addedByApp, infoSearch = info) else it }
+    }
+
+    override suspend fun findCorrection(title: String) = corrections.firstOrNull { it.nowPlayingTitle.equals(title, ignoreCase = true) }
+
+    override suspend fun saveCorrection(correction: Correction) {
+        corrections.removeAll { it.nowPlayingTitle.equals(correction.nowPlayingTitle, ignoreCase = true) }
+        corrections += correction
     }
 
     override suspend fun deleteAll() = rows.clear()

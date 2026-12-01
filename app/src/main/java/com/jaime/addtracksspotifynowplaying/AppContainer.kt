@@ -11,6 +11,7 @@ import com.jaime.addtracksspotifynowplaying.data.settings.AppSettings
 import com.jaime.addtracksspotifynowplaying.data.settings.settingsDataStore
 import com.jaime.addtracksspotifynowplaying.data.spotify.SpotifyNetwork
 import com.jaime.addtracksspotifynowplaying.data.spotify.SpotifyRepository
+import com.jaime.addtracksspotifynowplaying.data.spotify.TrackCorrector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,9 +29,11 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val settings = AppSettings(appContext.settingsDataStore)
-    val songs = SongRepository(SongDatabase.create(appContext).songDao())
+    private val database = SongDatabase.create(appContext)
+    val songs = SongRepository(database.songDao(), database.correctionDao())
     val network = SpotifyNetwork(settings)
     val spotify = SpotifyRepository(network.api, settings, songs)
+    val corrector = TrackCorrector(network.api, settings, songs)
     val actions = SpotifyActions(this)
 
     /** Kept in memory so the listener can reject notifications without touching disk. */

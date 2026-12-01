@@ -13,4 +13,5 @@ sealed interface Route : NavKey {
     @Serializable data object Detect : Route
     @Serializable data object Help : Route
     @Serializable data object Diagnostics : Route
+    @Serializable data class Fix(val songId: Int) : Route
 }

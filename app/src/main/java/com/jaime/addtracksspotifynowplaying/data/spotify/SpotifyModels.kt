@@ -35,10 +35,15 @@ data class SearchResponse(val tracks: Paging<SpotifyTrack>? = null)
 data class SpotifyArtist(val name: String = "")
 
 @Serializable
+data class SpotifyAlbum(val name: String = "")
+
+@Serializable
 data class SpotifyTrack(
     val id: String? = null,
     val name: String = "",
     val artists: List<SpotifyArtist> = emptyList(),
+    /** Shown in "Fix this song" results only. */
+    val album: SpotifyAlbum? = null,
     /** Removed for Development-Mode apps since Feb 2026; null when absent. */
     val popularity: Int? = null,
     val type: String? = null,
@@ -74,6 +79,8 @@ data class SpotifyPlaylist(
 @Serializable
 data class PlaylistEntry(
     @SerialName("added_at") val addedAt: String? = null,
+    /** Who added it (user id); used so a correction never removes a track someone else added. */
+    @SerialName("added_by") val addedBy: PlaylistOwner? = null,
     val item: JsonElement? = null,
     val track: JsonElement? = null,
 ) {
@@ -94,6 +101,16 @@ data class CreatePlaylistBody(
 
 @Serializable
 data class AddItemsBody(val uris: List<String>)
+
+/** DELETE /playlists/{id}/items body (Feb 2026 shape; there is no "positions" field). */
+@Serializable
+data class RemoveItemsBody(
+    val items: List<UriRef>,
+    @SerialName("snapshot_id") val snapshotId: String? = null,
+)
+
+@Serializable
+data class UriRef(val uri: String)
 
 @Serializable
 data class SnapshotResponse(@SerialName("snapshot_id") val snapshotId: String? = null)

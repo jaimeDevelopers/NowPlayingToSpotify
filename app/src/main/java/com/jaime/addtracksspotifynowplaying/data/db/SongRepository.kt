@@ -6,9 +6,13 @@ import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
 interface SongStore : RecognitionFlow.SuspendStore {
     suspend fun deleteAll()
     suspend fun insertAll(songs: List<Song>)
+    suspend fun findById(id: Int): Song?
+    suspend fun applyCorrection(id: Int, streaming: String, trackId: String, addedByApp: Boolean, info: String?)
+    suspend fun findCorrection(title: String): Correction?
+    suspend fun saveCorrection(correction: Correction)
 }
 
-class SongRepository(private val dao: SongDao) : SongStore {
+class SongRepository(private val dao: SongDao, private val corrections: CorrectionDao) : SongStore {
 
     override suspend fun findByNowPlaying(nowPlaying: String) =
         dao.findByNowPlaying(nowPlaying)?.toRow()
@@ -32,6 +36,15 @@ class SongRepository(private val dao: SongDao) : SongStore {
     override suspend fun deleteAll() = dao.deleteAll()
 
     override suspend fun insertAll(songs: List<Song>) = dao.insertAll(songs)
+
+    override suspend fun findById(id: Int) = dao.findById(id)
+
+    override suspend fun applyCorrection(id: Int, streaming: String, trackId: String, addedByApp: Boolean, info: String?) =
+        dao.applyCorrection(id, streaming, trackId, addedByApp, info)
+
+    override suspend fun findCorrection(title: String) = corrections.find(title)
+
+    override suspend fun saveCorrection(correction: Correction) = corrections.save(correction)
 
     suspend fun deleteByNowPlaying(nowPlaying: String) = dao.deleteByNowPlaying(nowPlaying)
 
