@@ -27,6 +27,12 @@ data class DiagnosticsInput(
     val historySize: Int,
     val batteryOptimized: Boolean,
     val online: Boolean,
+    val nowPlayingAppVersion: String? = null,
+    val asiVersion: String? = null,
+    /** "package / channel (format)": ids only. */
+    val lastMatch: String? = null,
+    val lastRejected: String? = null,
+    val reviewPending: Int = 0,
 )
 
 object Diagnostics {
@@ -41,7 +47,10 @@ object Diagnostics {
         appendLine("Detection: ${if (default) "default" else "custom"}")
         appendLine("  packages=${d.detection.packages.sorted().joinToString()}")
         appendLine("  channels=${if (d.detection.channels.isEmpty()) "any" else d.detection.channels.sorted().joinToString()}")
-        appendLine("  unmatched channels seen=${d.unmatchedChannels}")
+        appendLine("  unmatched channels seen=${d.unmatchedChannels}, new types to review=${d.reviewPending}")
+        appendLine("  last matched=${d.lastMatch ?: "-"}")
+        appendLine("  last rejected=${d.lastRejected ?: "-"}")
+        appendLine("Now Playing app: ${d.nowPlayingAppVersion ?: "not installed"}; Android System Intelligence: ${d.asiVersion ?: "not installed"}")
         appendLine("Spotify: connected=${d.spotifyConnected}, playlist linked=${d.playlistLinked}, tracks=${d.playlistTracks ?: "-"}, last sync=${ago(d.lastSyncMinutesAgo)}")
         appendLine("History: ${d.historySize} songs")
         appendLine("Battery optimized: ${d.batteryOptimized}, online: ${d.online}")

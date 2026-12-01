@@ -1,5 +1,8 @@
 package com.jaime.addtracksspotifynowplaying.data.report
 
+import android.content.Context
+import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
+import com.jaime.addtracksspotifynowplaying.ui.packageVersion
 import android.os.Build
 import com.jaime.addtracksspotifynowplaying.BuildConfig
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
@@ -18,15 +21,21 @@ data class DeviceFacts(
     val sdkInt: Int,
     val deviceModel: String,
     val locale: Locale,
+    /** "versionName (versionCode)" of the standalone Now Playing app, null = not installed. */
+    val nowPlayingAppVersion: String? = null,
+    /** Same for Android System Intelligence. */
+    val asiVersion: String? = null,
 ) {
     companion object {
-        fun current() = DeviceFacts(
+        fun current(context: Context? = null) = DeviceFacts(
             appVersionName = BuildConfig.VERSION_NAME,
             appVersionCode = BuildConfig.VERSION_CODE.toLong(),
             androidRelease = Build.VERSION.RELEASE.orEmpty(),
             sdkInt = Build.VERSION.SDK_INT,
             deviceModel = listOf(Build.MANUFACTURER, Build.MODEL).filter { !it.isNullOrBlank() }.joinToString(" "),
             locale = Locale.getDefault(),
+            nowPlayingAppVersion = context?.packageVersion(NotificationFilter.NOW_PLAYING_APP_PACKAGE),
+            asiVersion = context?.packageVersion(NotificationFilter.NOW_PLAYING_PACKAGE_30),
         )
     }
 }
@@ -70,6 +79,10 @@ object ReportSources {
             language = device.locale.language,
             packages = settings.detection.packages.sorted(),
             channels = settings.detection.channels.sorted(),
+            nowPlayingAppVersion = device.nowPlayingAppVersion,
+            asiVersion = device.asiVersion,
+            lastMatch = settings.lastMatch,
+            lastRejected = settings.lastRejected,
         )
     }
 

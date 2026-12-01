@@ -257,4 +257,7 @@
     <string name="review_body">%1$s posted a notification on a channel this app does not use yet (%2$s). Example: “%3$s”. If this is the song Now Playing shows, use it and those songs will be added. Nothing is added until you confirm.</string>
     <string name="review_use">Use it</string>
     <string name="review_not_song">Not a song</string>
+    <string name="detect_report">Report this type</string>
+    <string name="detect_report_title">Notification type report</string>
+    <string name="detect_fields">Fields: %1$s</string>
 </resources>

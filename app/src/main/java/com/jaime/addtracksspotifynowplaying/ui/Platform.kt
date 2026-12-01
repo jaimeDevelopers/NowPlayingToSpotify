@@ -111,6 +111,20 @@ private const val PIXEL_EXPERIENCE_FEATURE = "com.google.android.feature.PIXEL_E
 fun Context.isNowPlayingLikelyAvailable(): Boolean =
     isNowPlayingProviderInstalled() && packageManager.hasSystemFeature(PIXEL_EXPERIENCE_FEATURE)
 
+/** "versionName (versionCode)" of an installed package (declared in <queries>), or null. */
+fun Context.packageVersion(pkg: String): String? = try {
+    val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(pkg, 0)
+    }
+    val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    "${info.versionName} ($code)"
+} catch (_: PackageManager.NameNotFoundException) {
+    null
+}
+
 /** Original behavior: prefer Chrome, fall back to any browser. */
 fun Context.openUrl(url: String) {
     val intent = Intent(Intent.ACTION_VIEW, url.toUri())

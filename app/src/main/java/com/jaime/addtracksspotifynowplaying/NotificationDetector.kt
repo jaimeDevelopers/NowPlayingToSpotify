@@ -1,5 +1,7 @@
 package com.jaime.addtracksspotifynowplaying
 
+import com.jaime.addtracksspotifynowplaying.core.NotificationFields
+import com.jaime.addtracksspotifynowplaying.core.NotificationTypes
 import com.jaime.addtracksspotifynowplaying.core.DetectionCandidates
 import com.jaime.addtracksspotifynowplaying.core.DetectionConfig
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +31,8 @@ class NotificationDetector(
         val likelihood: Int,
         /** Already accepted by the current configuration. */
         val accepted: Boolean,
+        /** Every text field, masked (for "Report this type"). */
+        val maskedFields: Map<String, String> = emptyMap(),
     )
 
     sealed interface State {
@@ -76,14 +80,15 @@ class NotificationDetector(
     }
 
     /** Called by the listener (main thread) for each posted or currently shown notification. */
-    fun record(packageName: String, channelId: String?, category: String?, title: String?) {
+    fun record(packageName: String, channelId: String?, category: String?, title: String?, fields: NotificationFields? = null) {
+        val masked = NotificationTypes.mask(fields ?: NotificationFields(title = title))
         if (!isActive) return
         _state.update { current ->
             if (current !is State.Listening) return@update current
             val existing = current.candidates.firstOrNull { it.packageName == packageName && it.channelId == channelId }
             val updated = if (existing != null) {
                 current.candidates.map {
-                    if (it === existing) it.copy(count = it.count + 1, maskedTitle = DetectionCandidates.maskTitle(title)) else it
+                    if (it === existing) it.copy(count = it.count + 1, maskedTitle = DetectionCandidates.maskTitle(title), maskedFields = masked) else it
                 }
             } else {
                 current.candidates + Candidate(
@@ -94,6 +99,7 @@ class NotificationDetector(
                     count = 1,
                     likelihood = DetectionCandidates.likelihood(packageName, channelId, config),
                     accepted = config.matches(packageName, channelId),
+                    maskedFields = masked,
                 )
             }
             current.copy(candidates = rank(updated))

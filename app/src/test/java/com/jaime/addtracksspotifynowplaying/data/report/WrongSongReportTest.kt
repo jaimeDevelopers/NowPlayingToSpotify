@@ -37,6 +37,7 @@ class WrongSongReportTest {
         "other history track" to "SENTINEL Other Track by: Other Artist",
         "other history track id" to "SENTINEL-OTHER-TRACK-ID",
         "unlisted search-info line" to "SENTINEL candidate line",
+        "pending review candidate text" to "SENTINEL Review Song Text",
     )
 
     private val settings = Settings(
@@ -55,9 +56,17 @@ class WrongSongReportTest {
         unmatchedSince = null,
         unmatchedDismissed = emptySet(),
         lastSyncAt = 2L,
+        reviewCandidates = listOf(
+            com.jaime.addtracksspotifynowplaying.core.ReviewCandidate(
+                "com.google.android.apps.pixel.nowplaying", "recognized_music", "transport",
+                mapOf("title" to sentinels.getValue("pending review candidate text")), 1L,
+            ),
+        ),
+        lastMatch = "com.google.android.as / com.google.intelligence.sense.ambientmusic.MusicNotificationChannel (TITLE_WITH_SEPARATOR)",
+        lastRejected = "com.google.android.apps.pixel.nowplaying / recognized_music (unknown channel, waiting for review)",
     )
 
-    private val device = DeviceFacts("5.1.0", 50, "12", 31, "Google Pixel 3", Locale.US)
+    private val device = DeviceFacts("5.1.0", 50, "12", 31, "Google Pixel 3", Locale.US, nowPlayingAppVersion = null, asiVersion = "C.6 (1234)")
 
     private val reported = Song(
         id = 2,
@@ -129,6 +138,9 @@ class WrongSongReportTest {
             "Android: 12 (API 31), Google Pixel 3, en-US",
             "Now Playing rules: packages=com.google.android.apps.pixel.nowplaying, com.google.android.as, com.google.intelligence.sense; " +
                 "channels=com.google.intelligence.sense.ambientmusic.MusicNotificationChannel",
+            "Now Playing app: not installed; Android System Intelligence: C.6 (1234)",
+            "Last matched: com.google.android.as / com.google.intelligence.sense.ambientmusic.MusicNotificationChannel (TITLE_WITH_SEPARATOR)",
+            "Last rejected: com.google.android.apps.pixel.nowplaying / recognized_music (unknown channel, waiting for review)",
         )
         expected.forEach { assertTrue("missing \"$it\" in:\n$text", text.contains(it)) }
     }

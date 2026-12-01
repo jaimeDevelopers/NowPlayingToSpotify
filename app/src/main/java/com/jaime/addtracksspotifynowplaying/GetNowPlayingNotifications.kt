@@ -44,7 +44,7 @@ class GetNowPlayingNotifications : NotificationListenerService() {
         val channelId = sbn.notification.channelId
         // "Detect Now Playing" (user-started, max 60 s) sees every notification; masked, in memory only.
         if (container.detector.isActive) {
-            container.detector.record(sbn.packageName, channelId, sbn.notification.category, sbn.titleOrNull())
+            container.detector.record(sbn.packageName, channelId, sbn.notification.category, sbn.titleOrNull(), sbn.fields())
         }
         // Cheap synchronous check first: almost every notification ends here.
         if (!container.processor.needsWork(sbn.packageName, channelId)) return
@@ -94,7 +94,7 @@ class GetNowPlayingNotifications : NotificationListenerService() {
         fun recordActiveNotifications(detector: NotificationDetector) {
             val service = connected?.get() ?: return
             val active = runCatching { service.activeNotifications }.getOrNull() ?: return
-            active.forEach { detector.record(it.packageName, it.notification.channelId, it.notification.category, it.titleOrNull()) }
+            active.forEach { detector.record(it.packageName, it.notification.channelId, it.notification.category, it.titleOrNull(), it.fields()) }
         }
 
         private fun StatusBarNotification.titleOrNull(): String? =

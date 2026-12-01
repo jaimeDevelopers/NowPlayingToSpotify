@@ -1,5 +1,7 @@
 package com.jaime.addtracksspotifynowplaying.ui.settings
 
+import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
+import com.jaime.addtracksspotifynowplaying.ui.packageVersion
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -133,5 +135,10 @@ private fun diagnosticsInput(context: Context, s: SettingsUiState, device: Devic
         historySize = s.historySize,
         batteryOptimized = !device.ignoringBatteryOptimizations,
         online = context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null,
+        nowPlayingAppVersion = context.packageVersion(NotificationFilter.NOW_PLAYING_APP_PACKAGE),
+        asiVersion = context.packageVersion(NotificationFilter.NOW_PLAYING_PACKAGE_30),
+        lastMatch = s.settings.lastMatch,
+        lastRejected = s.settings.lastRejected,
+        reviewPending = s.settings.reviewCandidates.size,
     )
 }

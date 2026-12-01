@@ -77,7 +77,7 @@ fun ReportContent(
     songExpected: Boolean,
     settings: Settings,
     accountName: String?,
-    device: DeviceFacts = remember { DeviceFacts.current() },
+    device: DeviceFacts = LocalContext.current.let { ctx -> remember { DeviceFacts.current(ctx) } },
     onCopy: ((String) -> Unit)? = null,
     onSend: ((subject: String, body: String) -> Unit)? = null,
 ) {

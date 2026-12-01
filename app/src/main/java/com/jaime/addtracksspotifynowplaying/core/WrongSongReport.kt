@@ -63,6 +63,11 @@ object WrongSongReport {
         val language: String,
         val packages: List<String>,
         val channels: List<String>,
+        /** Versions (PackageManager) and the ids of the last matched / rejected notification. */
+        val nowPlayingAppVersion: String? = null,
+        val asiVersion: String? = null,
+        val lastMatch: String? = null,
+        val lastRejected: String? = null,
     )
 
     fun subject(versionName: String) = "Wrong song report - v$versionName"
@@ -93,6 +98,9 @@ object WrongSongReport {
         appendLine("App: ${i.appVersionName} (${i.appVersionCode})")
         appendLine("Android: ${i.androidRelease} (API ${i.sdkInt}), ${i.deviceModel}, ${i.locale}")
         appendLine("Now Playing rules: packages=${i.packages.joinToString()}; channels=${i.channels.ifEmpty { listOf("any") }.joinToString()}")
+        appendLine("Now Playing app: ${i.nowPlayingAppVersion ?: "not installed"}; Android System Intelligence: ${i.asiVersion ?: "not installed"}")
+        i.lastMatch?.let { appendLine("Last matched: $it") }
+        i.lastRejected?.let { appendLine("Last rejected: $it") }
         i.nowPlayingTitle?.let { title ->
             appendLine()
             appendLine("Evaluation case (see MIGRATION_NOTES.md, \"Using a wrong-song report\"):")

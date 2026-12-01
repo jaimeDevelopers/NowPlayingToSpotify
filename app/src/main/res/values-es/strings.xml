@@ -255,4 +255,7 @@
     <string name="review_body">%1$s publicó una notificación en un canal que esta app aún no usa (%2$s). Ejemplo: «%3$s». Si es la canción que muestra Now Playing, úsala y esas canciones se añadirán. No se añade nada hasta que lo confirmes.</string>
     <string name="review_use">Usarla</string>
     <string name="review_not_song">No es una canción</string>
+    <string name="detect_report">Informar de este tipo</string>
+    <string name="detect_report_title">Informe del tipo de notificación</string>
+    <string name="detect_fields">Campos: %1$s</string>
 </resources>

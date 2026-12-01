@@ -1,5 +1,16 @@
 package com.jaime.addtracksspotifynowplaying.ui.settings
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.runtime.mutableStateOf
+import com.jaime.addtracksspotifynowplaying.core.DetectionReport
+import com.jaime.addtracksspotifynowplaying.data.report.DeviceFacts
+import com.jaime.addtracksspotifynowplaying.ui.Links
+import com.jaime.addtracksspotifynowplaying.ui.report.ReportSender
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -136,6 +147,7 @@ private fun Tag(text: String) {
 
 @Composable
 private fun CandidateCard(candidate: Candidate, preselected: Boolean, onUse: () -> Unit) {
+    var report by remember { mutableStateOf(false) }
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (preselected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -156,13 +168,71 @@ private fun CandidateCard(candidate: Candidate, preselected: Boolean, onUse: () 
                 candidate.category?.let { Tag(it) }
                 Tag(stringResource(R.string.detect_seen_times, candidate.count))
             }
-            if (!candidate.accepted) {
-                if (preselected) {
-                    Button(onClick = onUse) { Text(stringResource(R.string.detect_use)) }
-                } else {
-                    OutlinedButton(onClick = onUse) { Text(stringResource(R.string.detect_use)) }
+            if (candidate.maskedFields.size > 1) {
+                Text(
+                    stringResource(R.string.detect_fields, candidate.maskedFields.keys.joinToString()),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!candidate.accepted) {
+                    if (preselected) {
+                        Button(onClick = onUse) { Text(stringResource(R.string.detect_use)) }
+                    } else {
+                        OutlinedButton(onClick = onUse) { Text(stringResource(R.string.detect_use)) }
+                    }
                 }
+                TextButton(onClick = { report = true }) { Text(stringResource(R.string.detect_report)) }
             }
         }
     }
+    if (report) TypeReportDialog(candidate) { report = false }
+}
+
+/** Preview of the type report (masked), then Copy or Send by email; nothing is sent otherwise. */
+@Composable
+private fun TypeReportDialog(candidate: Candidate, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val container = context.appContainer
+    val settings by container.settings.settings.collectAsStateWithLifecycle(null)
+    val device = remember { DeviceFacts.current(context) }
+    val text = DetectionReport.build(
+        DetectionReport.Input(
+            packageName = candidate.packageName,
+            channelId = candidate.channelId,
+            category = candidate.category,
+            maskedFields = candidate.maskedFields,
+            seen = candidate.count,
+            accepted = candidate.accepted,
+            appVersion = "${device.appVersionName} (${device.appVersionCode})",
+            androidRelease = device.androidRelease,
+            sdkInt = device.sdkInt,
+            deviceModel = device.deviceModel,
+            locale = device.locale.toLanguageTag(),
+            nowPlayingAppVersion = device.nowPlayingAppVersion,
+            asiVersion = device.asiVersion,
+            lastMatch = settings?.lastMatch,
+            lastRejected = settings?.lastRejected,
+        ),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.detect_report_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectionContainer {
+                    Text(text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                }
+                Text(stringResource(R.string.report_privacy_note), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(onClick = { ReportSender.send(context, Links.EMAIL, DetectionReport.subject(device.appVersionName), text); onDismiss() }) {
+                Text(stringResource(R.string.report_send_email))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { ReportSender.copy(context, text); onDismiss() }) { Text(stringResource(R.string.copy)) }
+        },
+    )
 }
