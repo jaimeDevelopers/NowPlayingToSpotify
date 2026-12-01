@@ -474,6 +474,41 @@ Once, right after opening the sheet, two playlist syncs ran 0.36 s apart (log: t
 
 Commit note: ecba632 left the instrumented test sources uncompilable (MainScreensTest used the old insert signature; unit tests and assembleDebug were green); fixed in 4e89237. Every later commit was checked with assembleDebug + assembleDebugAndroidTest + unit tests (+ lint).
 
+## Fix this song — manual correction (branch `manual-correction`, NOT merged)
+
+Flow: song detail → **Fix this song** → search (prefilled: the title as the app would search it; for synced rows the stored track name) → results (name, artists, album; "More results" up to 50; no cover art: it would need an image library) → pick → confirmation ("… will be added" / "… will be removed, because this app added it" or "… stays in your playlist: this app did not add it") → progress → outcome text, **Retry** on errors (401 → "session expired", 429 → busy, network → offline, other → "Spotify did not accept the change"; the existing `ApiResult` types). The work runs on the app scope, so leaving the screen does not cut a change in half; state survives rotation (ViewModel per entry).
+
+### Spotify API (official reference, checked 2026-12-01)
+- Remove: `DELETE /v1/playlists/{playlist_id}/items`, body `{"items":[{"uri":"spotify:track:…"}], "snapshot_id":"…"}` (max 100 items), response `{"snapshot_id"}`; the Feb-2026 changelog lists `DELETE /playlists/{id}/tracks` as removed ("use … /items"); the migration guide says Extended-Quota apps are not affected, and `/items` works in both modes (the app already uses `/items` for read and add).
+- Scopes: `playlist-modify-public`, `playlist-modify-private` (already requested at login; login flow unchanged).
+- **No `positions` field** exists, and the page does not say what happens with duplicates (the old endpoint removed every occurrence of the URI). So the app never removes a track that is in the playlist more than once.
+- `snapshot_id` is read (`GET /v1/playlists/{id}?fields=snapshot_id`) right before the DELETE, so Spotify validates against the state the app just read.
+- Playlist items carry `added_at` and `added_by.id`; the app compares `added_by.id` with the current user (`GET /v1/me`).
+
+### Rules (TrackCorrector)
+1. Read the whole playlist and the current user.
+2. Add the picked track unless that track ID is already in the playlist (dedup).
+3. Remove the old track only if ALL hold: the history row says this app added it (`addedByApp = 1`), it is in the playlist exactly once, and that copy was added by the current user. Otherwise it stays, and the outcome says why: not added by this app (synced/linked rows), unknown origin (rows from before schema v2), in the playlist more than once, added by someone else, or no longer there.
+4. Add before remove: a failure in between leaves both tracks, never neither; Retry skips the add (already there) and tries the removal again. After such a retry the new track is recorded as "not added by this app" (conservative: a later correction will not remove it).
+5. Update the history row (track, ID, added-by-app, a "Corrected by you on …" note) and store the correction.
+
+### Correction lookup (the allowed recognition change)
+Before searching, recognition looks up a stored correction for exactly that Now Playing title (case-insensitive, no LIKE wildcards). If found, that track is used (no search; report line "Your correction: … (not searched)"), then the usual dedup/add applies. Other titles are searched normally. No correction is stored for synced rows (their title is the "Not detected" marker).
+
+### Schema v3 (additive) — tell before merging
+Room auto-migration 2 → 3 adds a table; existing tables unchanged:
+`corrections (nowPlayingTitle TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, trackId TEXT NOT NULL, trackName TEXT NOT NULL, artists TEXT NOT NULL, createdAt INTEGER NOT NULL)`.
+`3.json` exported; `SongDatabaseMigrationTest` covers v1 → v3 and v2 → v3; `SchemaCompatibilityTest` pins v1, v2 and v3. No DataStore change.
+
+### Tests
+`TrackCorrectorTest` (14, MockWebServer): exact request sequence and DELETE body/snapshot; every "kept" rule (no DELETE sent); dedup of the picked track; 429 on add (nothing changed, retry works); 401 on remove after a successful add (row untouched, retry removes without re-adding); network error while reading; no playlist; correction used before searching (after the history is wiped, no search request) and only for that title; no correction for the "Not detected" marker. Removal rules mutation-checked (allowing 2 copies or ignoring `added_by` makes tests fail). 170/170 unit tests; Compose tests pass on the Pixel 3.
+
+### Pixel 3 verification with your playlist (2026-12-01, via the app UI; state read through the API with the debug hook `--es mode playlist`)
+Before (5 items): Bird Set Free (`44p0C72gL2FbjWbzkUFfTf`), Chandelier (`4VrWlk8IQxevMvERoX08iC`), The River (`7HrzErXq3TsKOY1gmdIShB`), Bohemian Rhapsody (`2JiDi0qAXsPwhPqA2qaKGt`, added 08:41:33Z), Sympathique — Pink Martini (`1sKpay0q1lsH8RgafNzdI1`, added 10:00:39Z by the listener from real music, not by these tests).
+1. Fix "Bohemian Rhapsody" → picked "Bohemian Rhapsody - Live Aid" (Queen). The row had been re-marked "not added by this app" by the unexplained sync (see Report section), so the dialog said it would stay. Result: **added** `spotify:track:0iL5gfXRAPHHMho1MSzZjK` (Live Aid, 10:10:58Z); **nothing removed**. Playlist: 6 items.
+2. Fix the same row back to the original (`2JiDi0qAXsPwhPqA2qaKGt`, identified by recording the same search): dialog said Live Aid would be removed because this app added it. Result: original **not added again** (already there), **removed** `spotify:track:0iL5gfXRAPHHMho1MSzZjK`. Playlist: the same 5 items, IDs and `added_at` as before.
+Net change to your playlist: none. The Live Aid version was added and then removed.
+
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
 
