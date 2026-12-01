@@ -1,6 +1,8 @@
 package com.jaime.addtracksspotifynowplaying.data.spotify
 
+import com.jaime.addtracksspotifynowplaying.data.settings.AUTH_PKCE
 import com.jaime.addtracksspotifynowplaying.data.settings.TokenStore
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -13,12 +15,25 @@ import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
 
-class InMemoryTokens(var access: String? = "old-token", var refresh: String? = "refresh-1") : TokenStore {
+class InMemoryTokens(
+    var access: String? = "old-token",
+    var refresh: String? = "refresh-1",
+    var method: String? = AUTH_PKCE,
+) : TokenStore {
+    var signOuts = 0
     override suspend fun accessToken() = access
     override suspend fun refreshToken() = refresh
     override suspend fun saveTokens(accessToken: String, refreshToken: String?) {
         access = accessToken
         if (refreshToken != null) refresh = refreshToken
+        method = AUTH_PKCE
+    }
+    override suspend fun authMethod() = method
+    override suspend fun signOutSession() {
+        access = null
+        refresh = null
+        method = null
+        signOuts++
     }
 }
 
@@ -39,7 +54,6 @@ class SpotifyNetworkTest {
             apiBaseUrl = server.url("/"),
             accountsBaseUrl = server.url("/"),
             rateLimitInterceptor = RateLimitInterceptor(sleeper = { sleeps += it }),
-            clientSecret = { "test-secret" },
         )
     }
 
@@ -137,6 +151,7 @@ class SpotifyNetworkTest {
         assertTrue(refresh.contains("grant_type=refresh_token"))
         assertTrue(refresh.contains("refresh_token=refresh-1"))
         assertTrue(refresh.contains("client_id=${SpotifyConfig.CLIENT_ID}"))
+        assertTrue("PKCE refresh sends no secret", !refresh.contains("client_secret"))
         assertEquals("Bearer new-token", take().headers["Authorization"])
     }
 
@@ -150,11 +165,55 @@ class SpotifyNetworkTest {
     }
 
     @Test
-    fun failedRefreshBecomesUnauthorized() = runBlocking {
+    fun invalidGrantSignsTheSessionOutInsteadOfRetrying() = runBlocking {
+        // Intentionally changed with PKCE: a revoked/expired refresh token is discarded (signed out,
+        // reconnect needed) instead of being kept and retried.
         server.enqueue(json("{}", code = 401))
-        server.enqueue(json("""{"error":"invalid_grant"}""", code = 400))
+        server.enqueue(json("""{"error":"invalid_grant","error_description":"Refresh token revoked"}""", code = 400))
+        assertEquals(ApiResult.Failure.Unauthorized, apiCall { network.api.me() })
+        assertNull(tokens.access)
+        assertNull(tokens.refresh)
+        assertEquals(1, tokens.signOuts)
+        // No loop: the next 401 does not call the token endpoint again.
+        server.enqueue(json("{}", code = 401))
+        assertEquals(ApiResult.Failure.Unauthorized, apiCall { network.api.me() })
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun temporaryRefreshFailureKeepsTheSession() = runBlocking {
+        server.enqueue(json("{}", code = 401))
+        server.enqueue(json("""{"error":"server_error"}""", code = 503))
         assertEquals(ApiResult.Failure.Unauthorized, apiCall { network.api.me() })
         assertEquals("old-token", tokens.access)
+        assertEquals("refresh-1", tokens.refresh)
+        assertEquals(0, tokens.signOuts)
+    }
+
+    @Test
+    fun sessionFromTheOldFlowIsNeverRefreshedAndIsSignedOut() = runBlocking {
+        tokens.method = null // stored before the PKCE migration
+        server.enqueue(json("{}", code = 401))
+        assertEquals(ApiResult.Failure.Unauthorized, apiCall { network.api.me() })
+        assertEquals("no token request without the secret", 1, server.requestCount)
+        assertNull(tokens.access)
+        assertEquals(1, tokens.signOuts)
+    }
+
+    @Test
+    fun concurrentRefreshesHitTheTokenEndpointOnce() = runBlocking {
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.url.encodedPath == "/api/token" -> { Thread.sleep(100); json("""{"access_token":"new-token"}""") }
+                request.headers["Authorization"] == "Bearer new-token" -> json("""{"id":"me"}""")
+                else -> json("{}", code = 401)
+            }
+        }
+        val results = (1..5).map { kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.IO) { apiCall { network.api.me() } } }
+            .map { it.await() }
+        assertTrue(results.all { it == ApiResult.Success(SpotifyUser("me")) })
+        val tokenCalls = (1..server.requestCount).map { take() }.count { it.url.encodedPath == "/api/token" }
+        assertEquals(1, tokenCalls)
     }
 
     @Test
@@ -177,14 +236,20 @@ class SpotifyNetworkTest {
         tokens.access = null
         tokens.refresh = null
         server.enqueue(json("""{"access_token":"a1","refresh_token":"r1","expires_in":3600}"""))
-        val result = network.auth.exchangeCode("the-code")
+        tokens.method = null
+        val result = network.auth.exchangeCode("the-code", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
         assertTrue(result is ApiResult.Success)
         assertEquals("a1", tokens.access)
         assertEquals("r1", tokens.refresh)
-        val body = take().body!!.utf8()
+        assertEquals(AUTH_PKCE, tokens.method)
+        val request = take()
+        val body = request.body!!.utf8()
         assertTrue(body.contains("grant_type=authorization_code"))
         assertTrue(body.contains("code=the-code"))
         assertTrue(body.contains("redirect_uri=spotify-sdk%3A%2F%2Fauth"))
-        assertTrue(body.contains("client_secret=test-secret"))
+        assertTrue(body.contains("client_id=${SpotifyConfig.CLIENT_ID}"))
+        assertTrue(body.contains("code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
+        assertTrue("PKCE exchange sends no secret", !body.contains("client_secret"))
+        assertNull("no Basic client authentication", request.headers["Authorization"])
     }
 }

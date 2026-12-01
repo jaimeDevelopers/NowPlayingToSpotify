@@ -49,7 +49,7 @@ class ReviewNewNotificationTypeTest {
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         settings = AppSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("s.preferences_pb").also { it.delete() } })
         settings.saveTokens("token", null)
-        val network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
+        val network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"))
         processor = NowPlayingProcessor(
             settings, SpotifyRepository(network.api, settings, FakeSongStore()),
             config = { runBlocking { settings.current().detection } }, clock = { 5000L },
@@ -91,7 +91,7 @@ class ReviewNewNotificationTypeTest {
         emptySearches()
         // A fresh processor (as after a restart) now processes the split format.
         val p = NowPlayingProcessor(
-            settings, SpotifyRepository(SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" }).api, settings, FakeSongStore()),
+            settings, SpotifyRepository(SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/")).api, settings, FakeSongStore()),
             config = { runBlocking { settings.current().detection } },
         )
         assertTrue(p.onNotification(app, "recognized_music", song, "en") is Result.Processed)

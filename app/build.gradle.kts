@@ -7,16 +7,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// The Spotify client secret is never committed: it comes from local.properties
-// (spotify.clientSecret=...) or the SPOTIFY_CLIENT_SECRET environment variable.
-val spotifyClientSecret: String = run {
-    val props = Properties()
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
-    props.getProperty("spotify.clientSecret")
-        ?: providers.environmentVariable("SPOTIFY_CLIENT_SECRET").orNull
-        ?: "".also { logger.warn("WARNING: spotify.clientSecret is not set; Spotify login will not work.") }
-}
-
 // Upload-key signing for Play. The values come ONLY from the git-ignored keystore.properties at the
 // repository root (see keystore.properties.example). Without it, release builds stay unsigned.
 val keystoreProps: Properties = Properties().apply {
@@ -42,7 +32,6 @@ android {
         versionCode = 50
         versionName = "5.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "SPOTIFY_CLIENT_SECRET", "\"$spotifyClientSecret\"")
     }
 
     buildFeatures {

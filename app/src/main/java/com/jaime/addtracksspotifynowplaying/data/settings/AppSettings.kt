@@ -61,7 +61,15 @@ data class Settings(
     val lastMatch: String? = null,
     /** "package / channel (reason)" of the last rejected notification of an accepted package. */
     val lastRejected: String? = null,
-)
+    /** [AUTH_PKCE], or null for a session from the old flow (or none). */
+    val authMethod: String? = null,
+) {
+    /**
+     * Spotify was connected but the session cannot be used: it comes from the old flow (needs the
+     * client secret to refresh, which the app no longer has) or it was signed out (expired/revoked).
+     */
+    val needsReconnect: Boolean get() = spotifyEnabled && (authMethod != AUTH_PKCE || accessToken == null)
+}
 
 /** 2 = the standalone Now Playing app package was added (2026). */
 const val DETECTION_DEFAULTS_VERSION = 2
@@ -74,8 +82,19 @@ private val ReviewJson = Json { ignoreUnknownKeys = true }
 interface TokenStore {
     suspend fun accessToken(): String?
     suspend fun refreshToken(): String?
+
+    /** Saves tokens obtained with Authorization Code + PKCE (the only flow since 5.1) and marks the session. */
     suspend fun saveTokens(accessToken: String, refreshToken: String?)
+
+    /** [AUTH_PKCE] for sessions from the PKCE flow; null for sessions from the old flow (client secret). */
+    suspend fun authMethod(): String?
+
+    /** The session cannot be refreshed any more: drop the tokens, keep everything else (reconnect). */
+    suspend fun signOutSession()
 }
+
+/** Marker stored with PKCE sessions (additive key `spotify_auth_method`). */
+const val AUTH_PKCE = "pkce"
 
 class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
 
@@ -107,6 +126,7 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
             reviewCandidates = p[Keys.NP_REVIEW]?.let { runCatching { ReviewJson.decodeFromString<List<ReviewCandidate>>(it) }.getOrNull() }.orEmpty(),
             lastMatch = p[Keys.NP_LAST_MATCH],
             lastRejected = p[Keys.NP_LAST_REJECTED],
+            authMethod = p[Keys.AUTH_METHOD],
         )
     }
 
@@ -120,6 +140,17 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
             it[Keys.ACCESS_TOKEN] = accessToken
             // Spotify may or may not rotate the refresh token; keep the old one when absent.
             if (refreshToken != null) it[Keys.REFRESH_TOKEN] = refreshToken
+            it[Keys.AUTH_METHOD] = AUTH_PKCE
+        }
+    }
+
+    override suspend fun authMethod(): String? = current().authMethod
+
+    override suspend fun signOutSession() {
+        store.edit {
+            it.remove(Keys.ACCESS_TOKEN)
+            it.remove(Keys.REFRESH_TOKEN)
+            it.remove(Keys.AUTH_METHOD)
         }
     }
 
@@ -260,6 +291,7 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         store.edit {
             it.remove(Keys.ACCESS_TOKEN)
             it.remove(Keys.REFRESH_TOKEN)
+            it.remove(Keys.AUTH_METHOD)
             it[Keys.SPOTIFY_ENABLED] = false
             it.remove(Keys.PLAYLIST_ID)
             it.remove(Keys.PLAYLIST_NAME_REMOTE)
@@ -295,6 +327,9 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
     /** Legacy key names, unchanged so SharedPreferencesMigration maps them 1:1. */
     internal object Keys {
         val ACCESS_TOKEN = stringPreferencesKey("spotify_token")
+
+        /** Additive (PKCE migration): "pkce" for sessions that can be refreshed without a secret. */
+        val AUTH_METHOD = stringPreferencesKey("spotify_auth_method")
         val REFRESH_TOKEN = stringPreferencesKey("spotify_refresh_token")
         val SPOTIFY_ENABLED = booleanPreferencesKey("SPOTIFY_ENABLED")
         val PLAYLIST_NAME = stringPreferencesKey("playlistName")

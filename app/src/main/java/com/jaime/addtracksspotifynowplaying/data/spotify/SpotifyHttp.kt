@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.Authenticator
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -74,7 +75,6 @@ class SpotifyNetwork(
     apiBaseUrl: HttpUrl = SpotifyConfig.API_BASE_URL.toHttpUrl(),
     accountsBaseUrl: HttpUrl = SpotifyConfig.ACCOUNTS_BASE_URL.toHttpUrl(),
     rateLimitInterceptor: RateLimitInterceptor = RateLimitInterceptor(),
-    clientSecret: () -> String = { SpotifyConfig.clientSecret },
 ) {
     private val converter = SpotifyJson.asConverterFactory("application/json".toMediaType())
 
@@ -83,14 +83,17 @@ class SpotifyNetwork(
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    // Own dispatcher: the token request is made from inside the API client's authenticator, which
+    // blocks an API dispatcher slot while it waits. Sharing the dispatcher could deadlock when every
+    // slot is held by a request waiting for the refresh (found by concurrentRefreshesHitTheTokenEndpointOnce).
     private val accountsApi: SpotifyAccountsApi = Retrofit.Builder()
         .baseUrl(accountsBaseUrl)
-        .client(baseClient)
+        .client(baseClient.newBuilder().dispatcher(Dispatcher()).build())
         .addConverterFactory(converter)
         .build()
         .create(SpotifyAccountsApi::class.java)
 
-    val auth = SpotifyAuth(accountsApi, tokens, clientSecret = clientSecret)
+    val auth = SpotifyAuth(accountsApi, tokens)
 
     val api: SpotifyWebApi = Retrofit.Builder()
         .baseUrl(apiBaseUrl)

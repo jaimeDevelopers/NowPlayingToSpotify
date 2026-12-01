@@ -41,6 +41,8 @@ class DebugNowPlayingReceiver : BroadcastReceiver() {
             try {
                 val result = when (mode) {
                     "process" -> container.processor.process(title.orEmpty(), lang)
+                    // Can the stored (old-flow) refresh token be refreshed with client_id only?
+                    "refreshprobe" -> RefreshProbe.run(container)
                     // Current playlist content (positions, URIs, added_at, added by me?) for verification.
                     "playlist" -> {
                         val api = container.network.api

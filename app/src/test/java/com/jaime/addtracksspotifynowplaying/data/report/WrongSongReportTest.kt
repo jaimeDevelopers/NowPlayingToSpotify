@@ -97,7 +97,7 @@ class WrongSongReportTest {
                 add(report(null, reason))
             }
         }
-        val forbidden = sentinels + mapOf("client id" to SpotifyConfig.CLIENT_ID, "client secret" to SpotifyConfig.clientSecret)
+        val forbidden = sentinels + mapOf("client id" to SpotifyConfig.CLIENT_ID)
         for (text in texts) {
             for ((what, value) in forbidden) {
                 if (value.isBlank()) continue

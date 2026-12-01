@@ -60,8 +60,8 @@ class SpotifyActions(
     }
 
     /** Original login callback: exchange the code, enable Spotify, sync. */
-    suspend fun completeLogin(code: String) {
-        when (container.network.auth.exchangeCode(code)) {
+    suspend fun completeLogin(code: String, codeVerifier: String) {
+        when (container.network.auth.exchangeCode(code, codeVerifier)) {
             is ApiResult.Success -> {
                 container.settings.setSpotifyEnabled(true)
                 sync(source = "login")

@@ -54,6 +54,5 @@ class DetectionReportTest {
         val r = reportFor(NotificationFields("SentinelSong Title", text = "SentinelArtist", subText = "SentinelHint", bigText = "SentinelArtist\nSentinelAlbum"))
         words.forEach { assertFalse("leaks $it:\n$r", r.contains(it)) }
         assertFalse(r.contains(SpotifyConfig.CLIENT_ID))
-        if (SpotifyConfig.clientSecret.isNotBlank()) assertFalse(r.contains(SpotifyConfig.clientSecret))
     }
 }

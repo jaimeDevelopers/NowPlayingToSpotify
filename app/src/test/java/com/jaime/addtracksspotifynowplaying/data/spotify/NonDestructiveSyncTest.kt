@@ -77,7 +77,7 @@ class NonDestructiveSyncTest {
         settings.setPlaylistName("List")
         settings.savePlaylist(PlaylistInfo("pl", "List", "me", 0))
         songs = FakeSongStore()
-        val network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
+        val network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"))
         repo = SpotifyRepository(network.api, settings, songs, clock = { Date(0) })
     }
 

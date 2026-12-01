@@ -46,7 +46,7 @@ class NowPlayingProcessorTest {
             PreferenceDataStoreFactory.create(scope = scope) { tmp.root.resolve("s.preferences_pb") },
         )
         settings.saveTokens("token", null)
-        network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
+        network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"))
         processor = NowPlayingProcessor(settings, SpotifyRepository(network.api, settings, FakeSongStore()), clock = { 1234L })
     }
 

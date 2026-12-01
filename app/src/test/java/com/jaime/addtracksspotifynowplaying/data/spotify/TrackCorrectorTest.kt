@@ -52,7 +52,7 @@ class TrackCorrectorTest {
         settings.savePlaylist(PlaylistInfo("pl", "List", "me", 2))
         songs = FakeSongStore()
         val network = SpotifyNetwork(
-            settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" },
+            settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"),
         )
         corrector = TrackCorrector(network.api, settings, songs, clock = { Date(0) })
         repo = SpotifyRepository(network.api, settings, songs, clock = { Date(0) })
@@ -271,7 +271,7 @@ class TrackCorrectorTest {
     @Test
     fun noPlaylistLinked() = runBlocking {
         val empty = AppSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("e.preferences_pb").also { it.delete() } })
-        val network = SpotifyNetwork(empty, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
+        val network = SpotifyNetwork(empty, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"))
         row(addedByApp = true)
         assertEquals(Result.NoPlaylist, TrackCorrector(network.api, empty, songs).correct(1, picked))
         assertEquals(0, server.requestCount)

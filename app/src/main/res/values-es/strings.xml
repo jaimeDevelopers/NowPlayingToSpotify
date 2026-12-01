@@ -261,4 +261,5 @@
     <string name="np2026_title">Pixel 6 o posterior</string>
     <string name="np2026_body">Desde marzo de 2026 Now Playing es una app independiente y durante meses dejó de mostrar la notificación de la canción que lee esta app. Google está recuperando estas notificaciones poco a poco. Para recibirlas:\n1. Actualiza Now Playing y Android System Intelligence en Play Store.\n2. Ve a Ajustes → Pantalla → Pantalla de bloqueo → Now Playing → Notificaciones y permite las notificaciones de Android System Intelligence (en algunas versiones: ajustes de Now Playing → Notificaciones).\nHasta que Google active las notificaciones en tu teléfono, aquí no aparecerá ninguna canción, aunque todo esté configurado.</string>
     <string name="action_open_now_playing">Ajustes de Now Playing</string>
+    <string name="login_state_mismatch">la respuesta no corresponde a esta solicitud de inicio de sesión</string>
 </resources>

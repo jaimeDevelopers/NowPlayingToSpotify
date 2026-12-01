@@ -105,7 +105,6 @@ object ReportSources {
         settings.playlistName,
         accountName,
         SpotifyConfig.CLIENT_ID,
-        SpotifyConfig.clientSecret,
     )
 
     fun cleanComment(text: String, secrets: List<String?>): String? =

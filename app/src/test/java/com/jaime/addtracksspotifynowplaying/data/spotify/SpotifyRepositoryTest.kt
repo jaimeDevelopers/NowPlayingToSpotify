@@ -117,7 +117,7 @@ class SpotifyRepositoryTest {
         )
         settings.saveTokens("token", "refresh")
         songs = FakeSongStore()
-        val network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
+        val network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"))
         repo = SpotifyRepository(network.api, settings, songs, clock = { Date(0) })
     }
 
@@ -313,7 +313,7 @@ class SpotifyRepositoryTest {
     @Test
     fun verifyLoginFailsWithoutToken() = runBlocking {
         val empty = AppSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("e.preferences_pb").also { it.delete() } })
-        val network = SpotifyNetwork(empty, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
+        val network = SpotifyNetwork(empty, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"))
         assertFalse(SpotifyRepository(network.api, empty, songs).verifyLogin())
         assertEquals(0, server.requestCount)
     }
