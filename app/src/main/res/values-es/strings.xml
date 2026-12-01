@@ -25,6 +25,7 @@
     <string name="empty_history">Aún no hay canciones. Aquí aparecen las canciones que reconoce Now Playing.</string>
     <string name="select_song">Selecciona una canción para ver los detalles</string>
     <string name="no_song">Sin canción</string>
+    <string name="not_detected">No detectada</string>
 
     <!-- Avisos de inicio -->
     <string name="notice_setup_title">Termina la configuración</string>
@@ -53,7 +54,7 @@
     <string name="detail_info">Detalles de la búsqueda</string>
 
     <!-- Configuración inicial -->
-    <string name="onboarding_title">Configuración</string>
+    <string name="onboarding_title">Primeros pasos</string>
     <string name="onboarding_intro">Tres pasos y las canciones que reconozca tu Pixel se añadirán a una lista de Spotify.</string>
     <string name="step_spotify_title">1. Conecta Spotify</string>
     <string name="step_spotify_body">Necesitas Spotify Premium y la app de Spotify.</string>
@@ -192,4 +193,5 @@
     <string name="toast_setup_first">Conecta Spotify y permite el acceso a notificaciones primero</string>
     <string name="toast_no_browser">No se encontró ningún navegador</string>
     <string name="toast_no_email">No se encontró ninguna app de correo</string>
+    <string name="send_email_chooser">Enviar correo…</string>
 </resources>

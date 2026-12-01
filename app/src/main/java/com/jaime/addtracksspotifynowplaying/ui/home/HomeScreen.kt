@@ -59,6 +59,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.window.layout.FoldingFeature
 import com.jaime.addtracksspotifynowplaying.R
+import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
 import com.jaime.addtracksspotifynowplaying.data.db.Song
 import com.jaime.addtracksspotifynowplaying.data.settings.channelsToSuggest
 import com.jaime.addtracksspotifynowplaying.ui.DeviceStatus
@@ -298,7 +299,8 @@ private fun DetailPane(viewModel: HomeViewModel, selectedSongId: Int?, modifier:
         } else {
             val song by remember(selectedSongId) { viewModel.song(selectedSongId) }
                 .collectAsStateWithLifecycle(initialValue = null)
-            song?.let { SongDetailContent(it) }
+            // The Home FAB floats over this pane: leave room so the last lines can scroll clear of it.
+            song?.let { SongDetailContent(it, bottomSpace = FabClearance) }
         }
     }
 }
@@ -313,7 +315,7 @@ private fun SongCard(song: Song?, selected: Boolean, onClick: () -> Unit) {
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(
-                song?.nowPlayingSong ?: stringResource(R.string.no_song),
+                displayNowPlaying(song?.nowPlayingSong),
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -330,16 +332,31 @@ private fun SongCard(song: Song?, selected: Boolean, onClick: () -> Unit) {
 
 /** Original SongDetails activity content. */
 @Composable
-fun SongDetailContent(song: Song, modifier: Modifier = Modifier) {
+fun SongDetailContent(song: Song, modifier: Modifier = Modifier, bottomSpace: Dp = 0.dp) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        DetailField(stringResource(R.string.detail_recognized), song.nowPlayingSong)
+        DetailField(stringResource(R.string.detail_recognized), displayNowPlaying(song.nowPlayingSong))
         DetailField(stringResource(R.string.detail_added), song.streamingName)
         DetailField(stringResource(R.string.detail_when), song.date)
         DetailField(stringResource(R.string.detail_info), song.infoSearch)
+        if (bottomSpace > 0.dp) Spacer(Modifier.height(bottomSpace))
     }
+}
+
+/** FAB (56dp) + its 16dp margin: content under the FAB needs this much extra scroll room. */
+private val FabClearance = 72.dp
+
+/**
+ * The history stores the English marker [RecognitionFlow.NOT_DETECTED] for synced playlist songs
+ * (it drives duplicate detection, so the stored value must not change); translate it only here.
+ */
+@Composable
+private fun displayNowPlaying(value: String?): String = when (value) {
+    null -> stringResource(R.string.no_song)
+    RecognitionFlow.NOT_DETECTED -> stringResource(R.string.not_detected)
+    else -> value
 }
 
 @Composable

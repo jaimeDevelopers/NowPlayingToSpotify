@@ -120,7 +120,7 @@ fun Context.openUrl(url: String) {
 }
 
 fun Context.sendEmail(address: String) {
-    val intent = Intent.createChooser(Intent(Intent.ACTION_SENDTO, "mailto:$address".toUri()), "Send email...")
+    val intent = Intent.createChooser(Intent(Intent.ACTION_SENDTO, "mailto:$address".toUri()), getString(R.string.send_email_chooser))
     if (!startActivitySafely(intent)) toast(getString(R.string.toast_no_email))
 }
 
