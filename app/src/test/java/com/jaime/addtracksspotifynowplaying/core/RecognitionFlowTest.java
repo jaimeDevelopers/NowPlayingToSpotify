@@ -15,7 +15,7 @@ public class RecognitionFlowTest {
     private static final String DATE = "2026-12-01 10:00:00";
 
     static final class FakeStore implements RecognitionFlow.Store {
-        // {nowPlaying, streaming, date, info, trackId, addedByApp}
+        // {nowPlaying, streaming, date, info, trackId, addedByApp, inPlaylist}
         final List<String[]> rows = new ArrayList<>();
         final List<String> log = new ArrayList<>();
 
@@ -24,7 +24,7 @@ public class RecognitionFlowTest {
         }
 
         void seed(String nowPlaying, String streaming, String trackId) {
-            rows.add(new String[]{nowPlaying, streaming, "", "", trackId, null});
+            rows.add(new String[]{nowPlaying, streaming, "", "", trackId, null, null});
         }
 
         String[] last() {
@@ -32,7 +32,7 @@ public class RecognitionFlowTest {
         }
 
         private static RecognitionFlow.Row row(String[] r) {
-            return new RecognitionFlow.Row(r[0], r[1], r[4]);
+            return new RecognitionFlow.Row(r[0], r[1], r[4], r[6] == null ? null : Boolean.valueOf(r[6]));
         }
 
         @Override
@@ -43,25 +43,33 @@ public class RecognitionFlowTest {
             return null;
         }
 
+        /** Like the DAO: rows still in the playlist (or unknown) first. */
+        private RecognitionFlow.Row first(java.util.function.Predicate<String[]> match) {
+            String[] removed = null;
+            for (String[] r : rows) {
+                if (!match.test(r)) continue;
+                if ("false".equals(r[6])) {
+                    if (removed == null) removed = r;
+                } else {
+                    return row(r);
+                }
+            }
+            return removed == null ? null : row(removed);
+        }
+
         @Override
         public RecognitionFlow.Row findByStreaming(String streaming) {
-            for (String[] r : rows) {
-                if (r[1].equalsIgnoreCase(streaming)) return row(r);
-            }
-            return null;
+            return first(r -> r[1].equalsIgnoreCase(streaming));
         }
 
         @Override
         public RecognitionFlow.Row findByTrackId(String trackId) {
-            for (String[] r : rows) {
-                if (trackId.equals(r[4])) return row(r);
-            }
-            return null;
+            return first(r -> trackId.equals(r[4]));
         }
 
         @Override
-        public void insert(String nowPlaying, String streaming, String date, String info, String trackId, boolean addedByApp) {
-            rows.add(new String[]{nowPlaying, streaming, date, info, trackId, String.valueOf(addedByApp)});
+        public void insert(String nowPlaying, String streaming, String date, String info, String trackId, boolean addedByApp, Boolean inPlaylist) {
+            rows.add(new String[]{nowPlaying, streaming, date, info, trackId, String.valueOf(addedByApp), inPlaylist == null ? null : inPlaylist.toString()});
             log.add("insert:" + nowPlaying + "|" + streaming);
         }
 
@@ -211,6 +219,41 @@ public class RecognitionFlowTest {
         RecognitionFlow.process("Song by Artist", DATE, store, new FakeSpotify("Song", "Artist"));
         assertEquals("id-Song", store.last()[4]);
         assertEquals("true", store.last()[5]);
+    }
+
+    // ---- dedup from the playlist contents (non-destructive sync marks removed tracks) ---------
+
+    @Test
+    public void trackRemovedFromThePlaylistIsAddedAgainUnderANewTitle() {
+        FakeStore store = new FakeStore();
+        store.seed("Song by Artist", "Song by: Artist", "id-Song");
+        store.last()[6] = "false"; // the last sync no longer found it in the playlist
+        FakeSpotify spotify = new FakeSpotify("Song", "Artist");
+        assertEquals(RecognitionFlow.Outcome.ADDED, RecognitionFlow.process("Song (Live) by Artist", DATE, store, spotify));
+        assertEquals(1, spotify.added.size());
+        assertEquals("true", store.last()[6]);
+    }
+
+    @Test
+    public void theSameTitleIsStillNotProcessedTwice() {
+        FakeStore store = new FakeStore();
+        store.seed("Song by Artist", "Song by: Artist", "id-Song");
+        store.last()[6] = "false";
+        FakeSpotify spotify = new FakeSpotify("Song", "Artist");
+        assertEquals(RecognitionFlow.Outcome.ALREADY_PROCESSED, RecognitionFlow.process("Song by Artist", DATE, store, spotify));
+        assertEquals(0, spotify.searches);
+    }
+
+    @Test
+    public void aPresentRowWinsOverARemovedOneForTheSameTrack() {
+        FakeStore store = new FakeStore();
+        store.seed("Old by Artist", "Song by: Artist", "id-Song");
+        store.last()[6] = "false";
+        store.seed("Song by Artist", "Song by: Artist", "id-Song");
+        store.last()[6] = "true";
+        FakeSpotify spotify = new FakeSpotify("Song", "Artist");
+        assertEquals(RecognitionFlow.Outcome.ALREADY_ADDED, RecognitionFlow.process("Song (Radio Edit) by Artist", DATE, store, spotify));
+        assertTrue(spotify.added.isEmpty());
     }
 
     @Test

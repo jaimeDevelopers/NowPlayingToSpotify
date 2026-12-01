@@ -31,11 +31,15 @@ object RecognitionFlow {
         NOT_FOUND,
     }
 
-    /** A history row: [nowPlaying] title, [streaming] display name, Spotify [trackId] (null on old rows). */
+    /**
+     * A history row: [nowPlaying] title, [streaming] display name, Spotify [trackId] (null on old
+     * rows), [inPlaylist] (false = the last sync no longer found the track in the playlist).
+     */
     class Row @JvmOverloads constructor(
         @JvmField val nowPlaying: String?,
         @JvmField val streaming: String?,
         @JvmField val trackId: String? = null,
+        @JvmField val inPlaylist: Boolean? = null,
     )
 
     /** Blocking store used by the Java characterization tests. */
@@ -43,7 +47,7 @@ object RecognitionFlow {
         fun findByNowPlaying(nowPlaying: String): Row?
         fun findByStreaming(streaming: String): Row?
         fun findByTrackId(trackId: String): Row?
-        fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean)
+        fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean, inPlaylist: Boolean?)
         fun update(nowPlaying: String, streaming: String?, info: String?)
     }
 
@@ -65,8 +69,11 @@ object RecognitionFlow {
         suspend fun findByStreaming(streaming: String): Row?
         suspend fun findByTrackId(trackId: String): Row?
 
-        /** @param addedByApp true only when this app added [trackId] to the playlist for this row. */
-        suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean)
+        /**
+         * @param addedByApp true only when this app added [trackId] to the playlist for this row.
+         * @param inPlaylist whether the track is in the playlist now (null = unknown).
+         */
+        suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean, inPlaylist: Boolean?)
         suspend fun update(nowPlaying: String, streaming: String?, info: String?)
     }
 
@@ -94,8 +101,8 @@ object RecognitionFlow {
         override suspend fun findByNowPlaying(nowPlaying: String) = this@asSuspend.findByNowPlaying(nowPlaying)
         override suspend fun findByStreaming(streaming: String) = this@asSuspend.findByStreaming(streaming)
         override suspend fun findByTrackId(trackId: String) = this@asSuspend.findByTrackId(trackId)
-        override suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean) =
-            this@asSuspend.insert(nowPlaying, streaming, date, info, trackId, addedByApp)
+        override suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean, inPlaylist: Boolean?) =
+            this@asSuspend.insert(nowPlaying, streaming, date, info, trackId, addedByApp, inPlaylist)
         override suspend fun update(nowPlaying: String, streaming: String?, info: String?) =
             this@asSuspend.update(nowPlaying, streaming, info)
     }
@@ -112,13 +119,15 @@ object RecognitionFlow {
     suspend fun <T : Any> process(title: String, date: String, store: SuspendStore, spotify: SuspendSpotify<T>): Outcome {
         if (store.findByNowPlaying(title) != null) return Outcome.ALREADY_PROCESSED
         val track = spotify.find(title) ?: run {
-            store.insert(title, SEARCH_FAILED, date, spotify.info(), trackId = null, addedByApp = false)
+            store.insert(title, SEARCH_FAILED, date, spotify.info(), trackId = null, addedByApp = false, inPlaylist = null)
             return Outcome.NOT_FOUND
         }
         val id = spotify.trackId(track)
         val display = displayName(spotify.name(track), spotify.artists(track))
-        val byId = id?.let { store.findByTrackId(it) }
-        val byName = store.findByStreaming(display)
+        // Dedup from the playlist contents: a row whose track the last sync no longer found in the
+        // playlist (removed on Spotify) does not stop the track from being added again.
+        val byId = id?.let { store.findByTrackId(it) }?.takeUnless { it.inPlaylist == false }
+        val byName = store.findByStreaming(display)?.takeUnless { it.inPlaylist == false }
         val existing = byId ?: byName
 
         // Playlist rows loaded by a sync: link the title to them (unchanged behavior).
@@ -131,12 +140,12 @@ object RecognitionFlow {
         val sameTrack = existing != null &&
             (byId != null || existing.trackId == null || id == null || existing.trackId == id)
         if (sameTrack) {
-            store.insert(title, display, date, spotify.info(), id, addedByApp = false)
+            store.insert(title, display, date, spotify.info(), id, addedByApp = false, inPlaylist = existing?.inPlaylist)
             return Outcome.ALREADY_ADDED
         }
         // As before, a failed add is still recorded (the song is not retried); only the flag differs.
         val added = spotify.addToPlaylist(track)
-        store.insert(title, display, date, spotify.info(), id, addedByApp = added)
+        store.insert(title, display, date, spotify.info(), id, addedByApp = added, inPlaylist = added)
         return Outcome.ADDED
     }
 }

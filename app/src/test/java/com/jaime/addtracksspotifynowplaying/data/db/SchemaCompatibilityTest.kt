@@ -29,6 +29,20 @@ class SchemaCompatibilityTest {
         )
     }
 
+    /** Version 4 = version 3 + one nullable column at the end of Song_table (additive only). */
+    @Test
+    fun version4OnlyAddsTheInPlaylistColumn() {
+        val v4 = File("schemas/${SongDatabase::class.java.name}/4.json").readText()
+        assertTrue(
+            v4.contains(
+                "CREATE TABLE IF NOT EXISTS `\${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`nowPlayingSong` TEXT, `streamingSong` TEXT, `date` TEXT, `infoSearch` TEXT, " +
+                    "`spotifyTrackId` TEXT, `addedByApp` INTEGER, `inPlaylist` INTEGER)",
+            ),
+        )
+        assertTrue(v4.contains("PRIMARY KEY(`nowPlayingTitle`)"))
+    }
+
     /** Version 3 = version 2 unchanged + a new `corrections` table (additive only). */
     @Test
     fun version3OnlyAddsTheCorrectionsTable() {

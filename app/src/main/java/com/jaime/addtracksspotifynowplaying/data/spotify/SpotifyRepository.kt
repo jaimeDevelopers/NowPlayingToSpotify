@@ -1,5 +1,8 @@
 package com.jaime.addtracksspotifynowplaying.data.spotify
 
+import com.jaime.addtracksspotifynowplaying.data.db.HistoryMerge
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.util.Log
 import com.jaime.addtracksspotifynowplaying.core.PlaylistFinder
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
@@ -17,7 +20,13 @@ import java.util.Date
 import java.util.Locale
 
 sealed interface SyncResult {
-    data class Synced(val playlist: PlaylistInfo, val created: Boolean, val tracksLoaded: Int) : SyncResult
+    data class Synced(
+        val playlist: PlaylistInfo,
+        val created: Boolean,
+        /** Tracks in the playlist. */
+        val tracksLoaded: Int,
+        val merge: HistoryMerge.Stats? = null,
+    ) : SyncResult
     data object NotEnabled : SyncResult
     data class Failed(val failure: ApiResult.Failure) : SyncResult
 }
@@ -57,13 +66,19 @@ class SpotifyRepository(
     }
 
     /** Original `initPlaylist`: find-or-create the playlist, then reload it into the history. */
-    suspend fun syncPlaylist(): SyncResult {
+    /** One sync at a time, whoever calls it (two merges must never interleave). */
+    private val syncLock = Mutex()
+
+    suspend fun syncPlaylist(): SyncResult = syncLock.withLock {
         val current = settings.current()
-        if (!current.spotifyEnabled) return SyncResult.NotEnabled
-        return try {
+        if (!current.spotifyEnabled) return@withLock SyncResult.NotEnabled
+        try {
             val (playlist, created) = findOrCreatePlaylist(current.playlistName)
             settings.savePlaylist(playlist)
-            SyncResult.Synced(playlist, created, loadPlaylistIntoHistory(playlist.id))
+            val tracks = readPlaylistTracks(playlist.id)
+            val plan = HistoryMerge.plan(songs.allRows(), tracks)
+            songs.applySync(plan)
+            SyncResult.Synced(playlist, created, tracks.size, plan.stats)
         } catch (e: ApiFailureException) {
             SyncResult.Failed(e.failure)
         }
@@ -83,32 +98,24 @@ class SpotifyRepository(
         return created.toInfo() to true
     }
 
-    /** Original `loadSongToDb`: wipe the history and add every playlist track as "Not detected". */
-    private suspend fun loadPlaylistIntoHistory(playlistId: String): Int {
-        songs.deleteAll()
+    /**
+     * Every track of the playlist, read completely BEFORE the history is touched (a failure leaves the
+     * history as it was). Unavailable/local tracks and podcast episodes are skipped.
+     */
+    private suspend fun readPlaylistTracks(playlistId: String): List<HistoryMerge.PlaylistTrack> {
+        val tracks = mutableListOf<HistoryMerge.PlaylistTrack>()
         var offset = 0
-        var loaded = 0
         val pageSize = SpotifyConfig.PLAYLIST_ITEMS_PAGE_SIZE
         do {
             val page = apiCall { api.playlistItems(playlistId, pageSize, offset) }.orThrow()
-            val rows = page.items.mapNotNull { entry ->
-                // Unavailable/local tracks and podcast episodes are skipped (the original crashed
-                // on them and stopped the sync).
-                val track = entry.trackOrNull() ?: return@mapNotNull null
-                Song(
-                    nowPlayingSong = RecognitionFlow.NOT_DETECTED,
-                    streamingName = RecognitionFlow.displayName(track.name, track.artistNames),
-                    date = entry.addedAt ?: "",
-                    infoSearch = RecognitionFlow.SYNCED_INFO,
-                    spotifyTrackId = track.id,
-                    addedByApp = false,
-                )
+            page.items.forEach { entry ->
+                val track = entry.trackOrNull() ?: return@forEach
+                val id = track.id ?: return@forEach
+                tracks += HistoryMerge.PlaylistTrack(id, RecognitionFlow.displayName(track.name, track.artistNames), entry.addedAt ?: "")
             }
-            songs.insertAll(rows)
-            loaded += rows.size
             offset += pageSize
         } while (offset < page.total && page.items.isNotEmpty())
-        return loaded
+        return tracks
     }
 
     /**

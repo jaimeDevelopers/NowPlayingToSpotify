@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * Upgrade paths 1 -> 3 and 2 -> 3 on databases built exactly like real installs left them (the
+ * Upgrade paths 1 -> 4, 2 -> 4 and 3 -> 4 (latest) on databases built exactly like real installs left them (the
  * tables, Room's master table with that version's identity hash, user_version). Every column of every
  * row is compared before and after: nothing may be lost or changed, new columns must be NULL, and Room
  * must run the auto-migrations (there is no destructive fallback anywhere).
@@ -29,6 +29,8 @@ class SongDatabaseMigrationTest {
     private val name = "migration-test.db"
     private val v1Columns = listOf("id", "nowPlayingSong", "streamingSong", "date", "infoSearch")
     private val v2Columns = v1Columns + listOf("spotifyTrackId", "addedByApp")
+    private val v4Columns = v2Columns + listOf("inPlaylist")
+    private val latest = 4
 
     @Before
     @After
@@ -76,7 +78,7 @@ class SongDatabaseMigrationTest {
             return db.rawQuery("SELECT ${columns.joinToString()} FROM Song_table ORDER BY id", null).use { c ->
                 buildList {
                     while (c.moveToNext()) {
-                        add(columns.indices.map { i -> if (c.isNull(i)) null else if (columns[i] in listOf("id", "addedByApp")) c.getInt(i) else c.getString(i) })
+                        add(columns.indices.map { i -> if (c.isNull(i)) null else if (columns[i] in listOf("id", "addedByApp", "inPlaylist")) c.getInt(i) else c.getString(i) })
                     }
                 }
             }
@@ -111,7 +113,7 @@ class SongDatabaseMigrationTest {
     }
 
     @Test
-    fun version1To3KeepsEveryRowAndValue() {
+    fun version1ToLatestKeepsEveryRowAndValue() {
         create(
             1, "1d6502570b17069612caed84e6f2aa3c",
             "CREATE TABLE IF NOT EXISTS `Song_table` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
@@ -127,15 +129,15 @@ class SongDatabaseMigrationTest {
             assertNull(room.correctionDao().find("Bohemian Rhapsody by Queen"))
         }
 
-        assertEquals("3", scalar("PRAGMA user_version"))
-        assertEquals(schemaHash(3), scalar("SELECT identity_hash FROM room_master_table WHERE id = 42"))
+        assertEquals("$latest", scalar("PRAGMA user_version"))
+        assertEquals(schemaHash(latest), scalar("SELECT identity_hash FROM room_master_table WHERE id = 42"))
         assertEquals("nothing lost or changed", before, snapshot(v1Columns))
-        assertEquals("new columns are NULL (unknown) on old rows", before.map { it + listOf(null, null) }, snapshot(v2Columns))
+        assertEquals("new columns are NULL (unknown) on old rows", before.map { it + listOf(null, null, null) }, snapshot(v4Columns))
         assertEquals("0", scalar("SELECT COUNT(*) FROM corrections"))
     }
 
     @Test
-    fun version2To3KeepsEveryRowValueTrackIdAndAddedByAppFlag() {
+    fun version2ToLatestKeepsEveryRowValueTrackIdAndAddedByAppFlag() {
         create(
             2, schemaHash(2),
             "CREATE TABLE IF NOT EXISTS `Song_table` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nowPlayingSong` TEXT, " +
@@ -152,10 +154,37 @@ class SongDatabaseMigrationTest {
             assertNull(room.songDao().findByNowPlaying("Old title by Old Artist")?.addedByApp)
         }
 
-        assertEquals("3", scalar("PRAGMA user_version"))
-        assertEquals(schemaHash(3), scalar("SELECT identity_hash FROM room_master_table WHERE id = 42"))
+        assertEquals("$latest", scalar("PRAGMA user_version"))
+        assertEquals(schemaHash(latest), scalar("SELECT identity_hash FROM room_master_table WHERE id = 42"))
         assertEquals("nothing lost or changed", before, snapshot(v2Columns))
+        assertEquals("inPlaylist is NULL (unknown) until the next sync", before.map { it + listOf(null) }, snapshot(v4Columns))
         assertEquals("0", scalar("SELECT COUNT(*) FROM corrections"))
+    }
+
+    /** A schema-v3 install (with corrections) keeps every row and every correction. */
+    @Test
+    fun version3ToLatestKeepsRowsAndCorrections() {
+        create(
+            3, schemaHash(3),
+            "CREATE TABLE IF NOT EXISTS `Song_table` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nowPlayingSong` TEXT, " +
+                "`streamingSong` TEXT, `date` TEXT, `infoSearch` TEXT, `spotifyTrackId` TEXT, `addedByApp` INTEGER)",
+            v2Columns, v1Rows.map { it + listOf(null, null) } + v2Rows,
+        )
+        val db = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE)
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `corrections` (`nowPlayingTitle` TEXT NOT NULL COLLATE NOCASE, `trackId` TEXT NOT NULL, " +
+                "`trackName` TEXT NOT NULL, `artists` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`nowPlayingTitle`))",
+        )
+        db.execSQL("INSERT INTO corrections VALUES ('Right Song by Right Artist', 'new', 'Right Song', 'Right Artist', 1764583858000)")
+        db.close()
+        val before = snapshot(v2Columns)
+
+        openWithRoom { room -> assertEquals("new", room.correctionDao().find("right song by right artist")?.trackId) }
+
+        assertEquals("$latest", scalar("PRAGMA user_version"))
+        assertEquals(schemaHash(latest), scalar("SELECT identity_hash FROM room_master_table WHERE id = 42"))
+        assertEquals("nothing lost or changed", before.map { it + listOf(null) }, snapshot(v4Columns))
+        assertEquals("1", scalar("SELECT COUNT(*) FROM corrections"))
     }
 
     @Test

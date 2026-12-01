@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow.Outcome
 import com.jaime.addtracksspotifynowplaying.data.db.Correction
+import com.jaime.addtracksspotifynowplaying.data.db.HistoryMerge
 import com.jaime.addtracksspotifynowplaying.data.db.Song
 import com.jaime.addtracksspotifynowplaying.data.db.SongStore
 import com.jaime.addtracksspotifynowplaying.data.settings.AppSettings
@@ -30,23 +31,44 @@ import java.util.concurrent.TimeUnit
 class FakeSongStore : SongStore {
     val rows = mutableListOf<Song>()
 
+    private var nextId = 1
+
+    private fun Song.row() = RecognitionFlow.Row(nowPlayingSong, streamingName, spotifyTrackId, inPlaylist)
+
+    /** Same order as the DAO: rows still in the playlist (or unknown) first. */
+    private fun List<Song>.preferPresent() = sortedWith(compareBy<Song> { it.inPlaylist == false }.thenBy { it.id })
+
     override suspend fun findByNowPlaying(nowPlaying: String) = rows
-        .firstOrNull { it.nowPlayingSong.equals(nowPlaying, ignoreCase = true) }
-        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName, it.spotifyTrackId) }
+        .firstOrNull { it.nowPlayingSong.equals(nowPlaying, ignoreCase = true) }?.row()
 
     override suspend fun findByStreaming(streaming: String) = rows
-        .firstOrNull { it.streamingName.equals(streaming, ignoreCase = true) }
-        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName, it.spotifyTrackId) }
+        .filter { it.streamingName.equals(streaming, ignoreCase = true) }.preferPresent().firstOrNull()?.row()
 
     override suspend fun findByTrackId(trackId: String) = rows
-        .firstOrNull { it.spotifyTrackId == trackId }
-        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName, it.spotifyTrackId) }
+        .filter { it.spotifyTrackId == trackId }.preferPresent().firstOrNull()?.row()
 
-    override suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean) {
+    override suspend fun insert(
+        nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean, inPlaylist: Boolean?,
+    ) {
         rows += Song(
-            id = rows.size + 1, nowPlayingSong = nowPlaying, streamingName = streaming, date = date, infoSearch = info,
-            spotifyTrackId = trackId, addedByApp = addedByApp,
+            id = nextId++, nowPlayingSong = nowPlaying, streamingName = streaming, date = date, infoSearch = info,
+            spotifyTrackId = trackId, addedByApp = addedByApp, inPlaylist = inPlaylist,
         )
+    }
+
+    override suspend fun allRows() = rows.sortedBy { it.id }
+
+    /** Mirrors SongDao.applySync. */
+    override suspend fun applySync(plan: HistoryMerge.Plan) {
+        rows.removeAll { it.id in plan.deleteDuplicateIds }
+        rows.replaceAll { r ->
+            var x = r
+            plan.fillTrackIds[r.id]?.let { if (x.spotifyTrackId == null) x = x.copy(spotifyTrackId = it) }
+            if (r.id in plan.inPlaylistIds) x = x.copy(inPlaylist = true)
+            if (r.id in plan.notInPlaylistIds) x = x.copy(inPlaylist = false)
+            x
+        }
+        insertAll(plan.inserts)
     }
 
     override suspend fun update(nowPlaying: String, streaming: String?, info: String?) {
@@ -58,7 +80,7 @@ class FakeSongStore : SongStore {
     override suspend fun findById(id: Int) = rows.firstOrNull { it.id == id }
 
     override suspend fun applyCorrection(id: Int, streaming: String, trackId: String, addedByApp: Boolean, info: String?) {
-        rows.replaceAll { if (it.id == id) it.copy(streamingName = streaming, spotifyTrackId = trackId, addedByApp = addedByApp, infoSearch = info) else it }
+        rows.replaceAll { if (it.id == id) it.copy(streamingName = streaming, spotifyTrackId = trackId, addedByApp = addedByApp, infoSearch = info, inPlaylist = true) else it }
     }
 
     override suspend fun findCorrection(title: String) = corrections.firstOrNull { it.nowPlayingTitle.equals(title, ignoreCase = true) }
@@ -71,7 +93,7 @@ class FakeSongStore : SongStore {
     override suspend fun deleteAll() = rows.clear()
 
     override suspend fun insertAll(songs: List<Song>) {
-        songs.forEach { rows += it.copy(id = rows.size + 1) }
+        songs.forEach { rows += it.copy(id = if (it.id != 0) it.id.also { id -> nextId = maxOf(nextId, id + 1) } else nextId++) }
     }
 }
 
@@ -139,7 +161,7 @@ class SpotifyRepositoryTest {
     @Test
     fun songAlreadyInPlaylistIsNotAddedAgain() = runBlocking {
         settings.savePlaylist(PlaylistInfo("pl", "n", "me", 1))
-        songs.insert(RecognitionFlow.NOT_DETECTED, "Song by: Artist", "", RecognitionFlow.SYNCED_INFO, null, false)
+        songs.insert(RecognitionFlow.NOT_DETECTED, "Song by: Artist", "", RecognitionFlow.SYNCED_INFO, null, false, null)
         server.enqueue(json("""{"tracks":{"total":1,"items":[${track("t1", "Song", "Artist")}]}}"""))
 
         assertEquals(Outcome.ALREADY_IN_PLAYLIST, repo.recognize("Song by Artist", " by "))
@@ -151,7 +173,7 @@ class SpotifyRepositoryTest {
 
     @Test
     fun repeatedTitleMakesNoRequest() = runBlocking {
-        songs.insert("Song by Artist", "Song by: Artist", "", null, null, false)
+        songs.insert("Song by Artist", "Song by: Artist", "", null, null, false, null)
         assertEquals(Outcome.ALREADY_PROCESSED, repo.recognize("Song by Artist", " by "))
         assertEquals(0, server.requestCount)
     }
@@ -210,10 +232,10 @@ class SpotifyRepositoryTest {
     }
 
     @Test
-    fun syncFindsExistingPlaylistOnSecondPageAndReloadsHistory() = runBlocking {
+    fun syncFindsExistingPlaylistOnSecondPageAndMergesHistory() = runBlocking {
         settings.setSpotifyEnabled(true)
         settings.setPlaylistName("My List")
-        songs.insert("old", "old", "", null, null, false)
+        songs.insert("old", "old", "", null, null, false, null)
         val page1 = (0 until 20).joinToString(",") { """{"id":"p$it","name":"P$it","owner":{"id":"me"}}""" }
         server.enqueue(json("""{"total":21,"items":[$page1]}"""))
         server.enqueue(json("""{"total":21,"items":[{"id":"mine","name":"My List","owner":{"id":"me"},"items":{"total":3}}]}"""))
@@ -228,13 +250,23 @@ class SpotifyRepositoryTest {
 
         val result = repo.syncPlaylist()
 
-        assertEquals(SyncResult.Synced(PlaylistInfo("mine", "My List", "me", 3), created = false, tracksLoaded = 2), result)
+        assertEquals(
+            SyncResult.Synced(
+                PlaylistInfo("mine", "My List", "me", 3), created = false, tracksLoaded = 2,
+                merge = HistoryMerge.Stats(inserted = 2, kept = 1, nowInPlaylist = 0, markedNotInPlaylist = 0, duplicatesRemoved = 0, trackIdsFilled = 0),
+            ),
+            result,
+        )
         assertEquals(PlaylistInfo("mine", "My List", "me", 3), settings.current().playlist)
-        assertEquals(listOf("A by: X", "B by: Y"), songs.rows.map { it.streamingName })
-        assertTrue(songs.rows.all { it.nowPlayingSong == RecognitionFlow.NOT_DETECTED && it.infoSearch == RecognitionFlow.SYNCED_INFO })
+        // Intentionally changed (non-destructive sync): the existing row "old" is KEPT (it has no
+        // track ID, so its presence is unknown) instead of being wiped.
+        assertEquals(listOf("old", "A by: X", "B by: Y"), songs.rows.map { it.streamingName })
+        assertEquals(null, songs.rows.first().inPlaylist)
+        val synced = songs.rows.drop(1)
+        assertTrue(synced.all { it.nowPlayingSong == RecognitionFlow.NOT_DETECTED && it.infoSearch == RecognitionFlow.SYNCED_INFO })
         // v2 columns: synced rows carry the track ID (dedup by ID) and are never "added by this app".
-        assertEquals(listOf("a", "b"), songs.rows.map { it.spotifyTrackId })
-        assertTrue(songs.rows.all { it.addedByApp == false })
+        assertEquals(listOf("a", "b"), synced.map { it.spotifyTrackId })
+        assertTrue(synced.all { it.addedByApp == false && it.inPlaylist == true })
         assertEquals("20", take().url.queryParameter("limit"))
         assertEquals("20", take().url.queryParameter("offset"))
         assertEquals("/v1/playlists/mine/items", take().url.encodedPath)
@@ -250,7 +282,9 @@ class SpotifyRepositoryTest {
 
         val result = repo.syncPlaylist()
 
-        assertEquals(SyncResult.Synced(PlaylistInfo("n1", "New One", "me", 0), created = true, tracksLoaded = 0), result)
+        // Synced now also carries merge statistics (non-destructive sync).
+        assertEquals(SyncResult.Synced(PlaylistInfo("n1", "New One", "me", 0), created = true, tracksLoaded = 0), (result as SyncResult.Synced).copy(merge = null))
+        assertEquals(0, result.merge?.inserted)
         take()
         val create = take()
         assertEquals("/v1/me/playlists", create.url.encodedPath)
@@ -260,7 +294,7 @@ class SpotifyRepositoryTest {
     @Test
     fun syncReportsApiFailureWithoutTouchingHistory() = runBlocking {
         settings.setSpotifyEnabled(true)
-        songs.insert("keep", "keep", "", null, null, false)
+        songs.insert("keep", "keep", "", null, null, false, null)
         server.enqueue(json("""{"error":{"status":500}}""", code = 500))
         val result = repo.syncPlaylist()
         assertTrue(result is SyncResult.Failed)

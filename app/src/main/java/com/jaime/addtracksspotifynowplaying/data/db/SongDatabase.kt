@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.data.db
 
+import androidx.room.Transaction
 import android.content.Context
 import androidx.paging.PagingSource
 import androidx.room.AutoMigration
@@ -35,6 +36,11 @@ data class Song(
      * already there, linked duplicate, failed); NULL = unknown (rows stored before v2).
      */
     @ColumnInfo(name = "addedByApp") val addedByApp: Boolean? = null,
+    /**
+     * v4: true = the track was in the playlist at the last sync (or this app just added it);
+     * false = it is no longer in the playlist (row kept, only marked); NULL = unknown.
+     */
+    @ColumnInfo(name = "inPlaylist") val inPlaylist: Boolean? = null,
 )
 
 @Dao
@@ -58,11 +64,34 @@ interface SongDao {
     @Query("SELECT * FROM Song_table WHERE nowPlayingSong LIKE :nowPlayingSong LIMIT 1")
     suspend fun findByNowPlaying(nowPlayingSong: String): Song?
 
-    @Query("SELECT * FROM Song_table WHERE streamingSong LIKE :streamingSong LIMIT 1")
+    /** Rows still in the playlist (or unknown) first, so a removed copy never hides a present one. */
+    @Query("SELECT * FROM Song_table WHERE streamingSong LIKE :streamingSong ORDER BY (inPlaylist = 0) ASC, id ASC LIMIT 1")
     suspend fun findByStreaming(streamingSong: String): Song?
 
-    @Query("SELECT * FROM Song_table WHERE spotifyTrackId = :trackId LIMIT 1")
+    @Query("SELECT * FROM Song_table WHERE spotifyTrackId = :trackId ORDER BY (inPlaylist = 0) ASC, id ASC LIMIT 1")
     suspend fun findByTrackId(trackId: String): Song?
+
+    @Query("SELECT * FROM Song_table ORDER BY id")
+    suspend fun allRows(): List<Song>
+
+    @Query("DELETE FROM Song_table WHERE id IN (:ids)")
+    suspend fun deleteIds(ids: List<Int>)
+
+    @Query("UPDATE Song_table SET spotifyTrackId = :trackId WHERE id = :id AND spotifyTrackId IS NULL")
+    suspend fun fillTrackId(id: Int, trackId: String)
+
+    @Query("UPDATE Song_table SET inPlaylist = :inPlaylist WHERE id IN (:ids)")
+    suspend fun setInPlaylist(ids: List<Int>, inPlaylist: Boolean)
+
+    /** Applies a [HistoryMerge.Plan] atomically: a failed or concurrent sync never leaves half a merge. */
+    @Transaction
+    suspend fun applySync(plan: HistoryMerge.Plan) {
+        if (plan.deleteDuplicateIds.isNotEmpty()) deleteIds(plan.deleteDuplicateIds)
+        plan.fillTrackIds.forEach { (id, trackId) -> fillTrackId(id, trackId) }
+        if (plan.inPlaylistIds.isNotEmpty()) setInPlaylist(plan.inPlaylistIds, true)
+        if (plan.notInPlaylistIds.isNotEmpty()) setInPlaylist(plan.notInPlaylistIds, false)
+        if (plan.inserts.isNotEmpty()) insertAll(plan.inserts)
+    }
 
     /** Newest first (the old list showed the table reversed). */
     @Query("SELECT * FROM Song_table ORDER BY id DESC")
@@ -74,10 +103,10 @@ interface SongDao {
     @Query("SELECT * FROM Song_table WHERE id = :id")
     suspend fun findById(id: Int): Song?
 
-    /** "Fix this song": the row now points to the corrected track. */
+    /** "Fix this song": the row now points to the corrected track (which is in the playlist). */
     @Query(
         "UPDATE Song_table SET streamingSong = :streaming, spotifyTrackId = :trackId, addedByApp = :addedByApp, " +
-            "infoSearch = :info WHERE id = :id",
+            "infoSearch = :info, inPlaylist = 1 WHERE id = :id",
     )
     suspend fun applyCorrection(id: Int, streaming: String, trackId: String, addedByApp: Boolean, info: String?)
 
@@ -117,9 +146,9 @@ interface CorrectionDao {
 
 @Database(
     entities = [Song::class, Correction::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class SongDatabase : RoomDatabase() {
     abstract fun songDao(): SongDao

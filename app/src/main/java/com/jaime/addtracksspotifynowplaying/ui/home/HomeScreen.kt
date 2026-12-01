@@ -341,6 +341,13 @@ private fun SongCard(song: Song?, selected: Boolean, onReport: () -> Unit, onCli
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (song?.inPlaylist == false) {
+                    Text(
+                        stringResource(R.string.not_in_playlist),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (song != null) {
                 var menu by remember { mutableStateOf(false) }

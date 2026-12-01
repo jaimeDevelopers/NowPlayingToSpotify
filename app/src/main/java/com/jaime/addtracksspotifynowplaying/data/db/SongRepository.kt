@@ -10,6 +10,8 @@ interface SongStore : RecognitionFlow.SuspendStore {
     suspend fun applyCorrection(id: Int, streaming: String, trackId: String, addedByApp: Boolean, info: String?)
     suspend fun findCorrection(title: String): Correction?
     suspend fun saveCorrection(correction: Correction)
+    suspend fun allRows(): List<Song>
+    suspend fun applySync(plan: HistoryMerge.Plan)
 }
 
 class SongRepository(private val dao: SongDao, private val corrections: CorrectionDao) : SongStore {
@@ -22,13 +24,18 @@ class SongRepository(private val dao: SongDao, private val corrections: Correcti
 
     override suspend fun findByTrackId(trackId: String) = dao.findByTrackId(trackId)?.toRow()
 
-    override suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean) =
-        dao.insert(
-            Song(
-                nowPlayingSong = nowPlaying, streamingName = streaming, date = date, infoSearch = info,
-                spotifyTrackId = trackId, addedByApp = addedByApp,
-            ),
-        )
+    override suspend fun insert(
+        nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean, inPlaylist: Boolean?,
+    ) = dao.insert(
+        Song(
+            nowPlayingSong = nowPlaying, streamingName = streaming, date = date, infoSearch = info,
+            spotifyTrackId = trackId, addedByApp = addedByApp, inPlaylist = inPlaylist,
+        ),
+    )
+
+    override suspend fun allRows() = dao.allRows()
+
+    override suspend fun applySync(plan: HistoryMerge.Plan) = dao.applySync(plan)
 
     override suspend fun update(nowPlaying: String, streaming: String?, info: String?) =
         dao.updateSong(nowPlaying, streaming, info)
@@ -54,5 +61,5 @@ class SongRepository(private val dao: SongDao, private val corrections: Correcti
 
     fun count() = dao.count()
 
-    private fun Song.toRow() = RecognitionFlow.Row(nowPlayingSong, streamingName, spotifyTrackId)
+    private fun Song.toRow() = RecognitionFlow.Row(nowPlayingSong, streamingName, spotifyTrackId, inPlaylist)
 }

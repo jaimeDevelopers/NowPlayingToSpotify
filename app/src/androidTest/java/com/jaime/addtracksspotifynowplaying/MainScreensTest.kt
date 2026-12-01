@@ -50,7 +50,7 @@ class MainScreensTest {
     @Before
     fun seedHistory() = runBlocking {
         container.songs.deleteByNowPlaying(TEST_TITLE)
-        container.songs.insert(TEST_TITLE, "UI Test Song by: Test Artist", "2026-12-01 12:00:00", "My search 10: UI Test Song Test Artist.", null, false)
+        container.songs.insert(TEST_TITLE, "UI Test Song by: Test Artist", "2026-12-01 12:00:00", "My search 10: UI Test Song Test Artist.", null, false, null)
     }
 
     @After

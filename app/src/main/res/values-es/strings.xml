@@ -26,6 +26,7 @@
     <string name="select_song">Selecciona una canción para ver los detalles</string>
     <string name="no_song">Sin canción</string>
     <string name="not_detected">No detectada</string>
+    <string name="not_in_playlist">Ya no está en tu lista</string>
 
     <!-- Avisos de inicio -->
     <string name="notice_setup_title">Termina la configuración</string>
