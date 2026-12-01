@@ -595,6 +595,58 @@ Additive DataStore keys (no Room change): `np_defaults_version`, `np_review_cand
 5. Optional, with adb: `adb logcat -s NowPlayingProcessor:I` while a song is recognized, to see `Now Playing format: …` and `New notification type for review: …`.
 With that I can make the right channel a default and confirm which format branch is used.
 
+## Spotify login: Authorization Code + PKCE, client secret removed (2026-12-01)
+
+### Research (sources)
+| Fact | Source |
+|---|---|
+| PKCE is "the recommended authorization flow if you're implementing authorization in a mobile app ... where the client secret can't be safely stored" | [Spotify: Authorization Code with PKCE](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow) |
+| Authorize: `GET https://accounts.spotify.com/authorize` with client_id, response_type=code, redirect_uri, state, scope, code_challenge_method=S256, code_challenge. Verifier 43–128 chars (letters, digits, `_ . - ~`); challenge = SHA-256, base64 with `+/` → `-_`, no padding | same |
+| Exchange: `POST /api/token`, form body grant_type=authorization_code, code, redirect_uri, client_id, code_verifier; no secret | same |
+| Refresh: grant_type=refresh_token, refresh_token, client_id ("only required for the PKCE extension"); the Basic Authorization header is "only required for the Authorization Code" flow. A refresh may not return a new refresh token: keep the old one | [Spotify: Refreshing tokens](https://developer.spotify.com/documentation/web-api/tutorials/refreshing-tokens) |
+| `invalid_grant` = expired/revoked/invalid refresh token: "discard the refresh token and start the appropriate authorization code flow instead of retrying" | same |
+| Refresh tokens live 6 months; refreshing does not extend them | same |
+| android-auth: release 2.2.0 "Requesting token now uses PKCE"; 5.0.0 bytecode (checked locally with javap): `AuthorizationRequest.Builder.setPkceInformation(PKCEInformation(verifier, challenge, method))`; `toUri()` (browser) appends `code_challenge` + `code_challenge_method`; the Spotify-app handoff (`SpotifyNativeAuthUtil`) passes `CODE_CHALLENGE(_METHOD)`; `LoginActivity` exchanges the code itself ONLY for `Type.TOKEN`, a `Type.CODE` request returns the code to the app | [android-auth releases](https://github.com/spotify/android-auth/releases), local `auth-5.0.0.aar` |
+| Docs do not say whether an old-flow refresh token can be refreshed with client_id only | – (tested, below) |
+
+### Real test on the Pixel 3 (debug hook `--es mode refreshprobe`, logs only status + error code)
+| Session | Request | Result |
+|---|---|---|
+| old flow (client secret) | client_id only, no secret | **HTTP 400 `invalid_request`** (twice) |
+| old flow (control) | same + Basic client secret | HTTP 200 |
+| after reconnecting with PKCE | client_id only, no secret | **HTTP 200** (no new refresh token returned) |
+So existing sessions cannot be kept without the secret: one reconnect is required.
+
+### Implementation
+- Login: android-auth 5.0.0 unchanged for the user (Spotify app, else browser), `Type.CODE` + `setPkceInformation` + random `state`; verifier (64 random bytes → 86 chars) and state in `rememberSaveable` (survive process death) until the callback; the state is checked (constant-time). On the Pixel 3 the Spotify-app handoff returned the state correctly (`stateOk=true`).
+- Exchange and refresh send no secret and no Authorization header. Tokens stay in the same keys; additive DataStore key `spotify_auth_method` = `pkce`.
+- Old-flow sessions (no marker) are never refreshed; `invalid_grant` / `invalid_request` / `invalid_client` / `unauthorized_client` sign the session out (tokens dropped, nothing else); network / 5xx / 429 keep it. Single-flight refresh kept.
+- Fix found by the new concurrency test: the token client now has its own OkHttp dispatcher (a shared one could deadlock when every slot is held by a 401 waiting for the refresh).
+- `Settings.needsReconnect` → Home "Reconnect to Spotify" (EN + ES, one button), Settings "Reconnect needed", onboarding step not done. Song recognition is skipped quietly (no search, no history row, no toast; the debounce is not consumed); a 401 during a search no longer records "not found".
+- Removed: `BuildConfig.SPOTIFY_CLIENT_SECRET`, the `local.properties` / `SPOTIFY_CLIENT_SECRET` plumbing, `SpotifyConfig.clientSecret`, all secret parameters in code and tests. The `spotify.clientSecret` line in your local `local.properties` is no longer read (you can delete it).
+
+### Secret check (value read from local.properties, never printed)
+Source tree, generated build sources, release APK (dex, resources, manifest), release AAB, debug APK, git-tracked files at HEAD: **not found**. Git history: **found** (2 commits).
+
+### Upgrade test on the Pixel 3 (real old-flow session)
+Before: 16 history rows (12 recognized, 3 synced, 1 not found), playlist id/name present, no auth marker. Installed the new debug build over it (`adb install -r`):
+1. Home showed "Reconnect to Spotify"; three injected songs were skipped (`NeedsReconnect`, one log line, nothing searched or recorded, history fingerprint unchanged).
+2. Reconnect → Spotify app consent → `type=code, stateOk=true` → PKCE exchange OK → sync (non-destructive): kept 16, inserted 0.
+3. After: same history fingerprint, same playlist id/name fingerprints, marker `pkce`; client_id-only refresh → HTTP 200.
+4. One test song: "Wonderwall by Oasis" → ADDED `spotify:track:5qqabIl2vWzo9ApSC317sa` ("Wonderwall - Remastered" — Oasis). Remove it from "2026 Now Playing".
+
+### "What's new" (Play, ≤ 500 characters)
+EN:
+> Safer Spotify sign-in: the app no longer contains any secret. After updating, tap "Reconnect" once — your history, playlist and settings are kept. Also new: report a wrong song (you see the report before sending), fix a wrong match, and better support for Pixel 6+ after the 2026 Now Playing changes.
+
+ES:
+> Inicio de sesión en Spotify más seguro: la app ya no contiene ningún secreto. Tras actualizar, pulsa «Volver a conectar» una vez; se conservan tu historial, tu lista y tus ajustes. Además: informa de una canción incorrecta (ves el informe antes de enviarlo), corrige una coincidencia errónea y mejor soporte para Pixel 6 y posteriores tras los cambios de Now Playing de 2026.
+
+### Manual steps for you
+1. **Spotify dashboard**: nothing new to register. PKCE uses the same client ID and the already registered redirect URI `spotify-sdk://auth`. (Package name + SHA-1 of the Play signing key still need to be registered for the Spotify-app login, as before.)
+2. **Rotating the old client secret**: installed old versions (4.1.0 / 5.0.3 from Play) refresh their tokens with that secret; rotating it logs them out until they update. Recommended: rotate once most users run 5.1.0 (Play Console → Statistics / release dashboard), or immediately if the secret is believed to be abused.
+3. **Git history** still contains the old secret: do not make the repository public before rotating it (or rewrite the history).
+
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
 
@@ -614,7 +666,7 @@ Install the release build **over the 4.1.0 Play build** (same signing key) to te
 
 ## Open questions for you
 1. **Spotify app mode**: is the client id in *Development Mode* or *Extended Quota*? In Dev Mode (owner needs Premium; new apps max 5 users; existing apps grandfathered) the shipped 4.1.0 has been broken since 2026-03-09 (search `limit=50` → HTTP 400). This branch works in both modes. Observed 2026-12-01: search results for this client id include `popularity`, which Development-Mode apps no longer receive, so it does not currently look restricted.
-2. **Client secret**: it is in git history and in every shipped APK. I recommend rotating it in the Spotify dashboard and migrating to **Authorization Code + PKCE** (no secret on the device; the library supports it). Existing users' refresh tokens belong to the confidential flow, so they would need one re-login — that's why I did not do it unasked.
+2. ~~Client secret / PKCE~~: done — PKCE, no secret in the app (see "Spotify login: Authorization Code + PKCE"). Still open: rotating the old secret (it is in git history and in versions 4.1.0 / 5.0.3).
 3. ~~Duplicate quirk~~: fixed (dedup by Spotify track ID, see "Decided quirk fixes").
 4. **pl / ru / ja separators**: the brief lists them, but the code never had them (old commit 57df6c5 had `pl " - "`, `ru " , "`). These languages go through punctuation stripping, which already turns `Song – Artist`, `Song, Artist`, `Song (Artist)` into `Song Artist`. Want explicit entries anyway?
 5. **Search window**: 50 results per query (5 requests) vs. the original 200. Raise it at the cost of more requests per song?

@@ -7,17 +7,15 @@ Add to a playlist using the Google Pixel's 'Now Playing' ambient feature. When y
 # Building
 Requirements: Android Studio (JDK 17+), Android SDK platform 37.1. The app runs on Android 8.0+ (minSdk 26); songs are only detected on Pixel phones with Now Playing.
 
-The Spotify client secret is not in the repository. Add it to `local.properties` (git-ignored):
-
-```
-spotify.clientSecret=<your client secret>
-```
-
-or set the `SPOTIFY_CLIENT_SECRET` environment variable. Without it the app builds, but Spotify login fails.
+No secrets are needed to build. Spotify login uses the Authorization Code flow with PKCE (no client
+secret in the app); only the public client ID is in the code.
 
 ```
 ./gradlew clean lint test assembleDebug assembleRelease
 ```
+
+Signed release bundle for Google Play: copy `keystore.properties.example` to `keystore.properties`
+(git-ignored), fill in the upload keystore values, then run `./gradlew clean bundleRelease`.
 
 
 # Privacy policy: 
