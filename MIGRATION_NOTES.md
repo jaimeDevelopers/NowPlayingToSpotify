@@ -553,6 +553,48 @@ Pixel 3 (real data): before the first merge sync the history had 10 rows: four t
 ### 6. "Sympathique" by Pink Martini
 From the app's database (values not printed): the row has a real Now Playing title (not the "Not detected" marker) naming Pink Martini, a real search record ("My search …"), added-by-app = 1, recognized at 11:00:37 local; the playlist copy was added at 10:00:39Z (11:00:39 local). **It was a real detection** by the listener, not a test.
 
+## Now Playing 2026 changes (2026-12-01)
+
+### Facts: verified vs. not verified
+| Fact | Status | Source |
+|---|---|---|
+| March 2026 Pixel Drop: Now Playing became a standalone app and the song notifications stopped | Reported | [Android Authority](https://www.androidauthority.com/pixel-now-playing-notifications-restored-3708730/), [nowplayinghistory.com](https://www.nowplayinghistory.com/articles/the-march-2026-pixel-feature-drop-the-end-of-native-now-playing-access) |
+| Standalone app package `com.google.android.apps.pixel.nowplaying` | **Verified**: the Play listing exists ("Now Playing - Apps on Google Play"); 9to5Google links to it | Play Store, [9to5Google 2026-09-17](https://9to5google.com/2026/09/17/pixel-now-playing-tweaks/) |
+| Pixel 6+ only | Reported (not on the Play page text I could read) | [PhoneArena](https://www.phonearena.com/news/google-could-restore-now-playing-notification-feature_id182833) |
+| Sept 2026: "Recognized Music Notifications" restored by a server-side change with Now Playing 2026.08.27x and Android System Intelligence C.6; enabled by default | Reported | 9to5Google 2026-09-17 |
+| Rollout is gradual / not everyone has it | Reported | [Android Police](https://www.androidpolice.com/google-pixel-now-playing-notifications-return/) |
+| Settings path | Two descriptions: "Now Playing Settings → Notifications" (9to5Google) and "allow Android System Intelligence notifications" (Android Authority). The path you gave, Settings → Display → Lock screen → Now Playing → Notifications, comes from older guides; the app copy gives both. | as above |
+| **Which package posts the restored notification** (the Now Playing app or Android System Intelligence) | **NOT verified** | – |
+| **Its channel ID** | **NOT verified** | – |
+| **Its format** (title "Song by Artist" vs. split fields) | **NOT verified** | – |
+| Legacy notification (Pixel 3, Android 12): `com.google.android.as`, channel `com.google.intelligence.sense.ambientmusic.MusicNotificationChannel` ("Recognized Music Notifications"), category `transport`, `android.title` = "Song by Artist", `android.text` = hint "Tap to see your song history", `android.substName` = "Now Playing" | **Verified** on the Pixel 3 (live notification, values read masked) | `dumpsys notification` |
+
+### What changed in the app
+1. **Packages**: defaults are `com.google.android.as`, `com.google.intelligence.sense`, `com.google.android.apps.pixel.nowplaying`. A package list stored before (edited, or saved by "Use this" in Detect) gets the new package once (`np_defaults_version`).
+2. **Unknown channels are reviewed, not dropped**: a notification from an accepted package on a channel the rules do not accept is never processed automatically, but recorded (masked, on the phone only) and Home shows right away "New Now Playing notification type detected – Review" with **Use it** (one tap adds the channel rule) and **Not a song**. Still ignored: Live Caption, model downloads, channels with download/update/upgrade/promo/marketing/tips/survey/feedback/onboarding, categories promo/progress/recommendation/service/sys/err, ongoing notifications. Replaces the 10-minute "different channel" hint.
+3. **Parser tolerance** (`NowPlayingExtractor`, logged as `Now Playing format: <package> / <channel> (<FORMAT>[/field])`): TITLE_WITH_SEPARATOR (legacy), SPLIT_FIELDS (title = song, text/subText/bigText = artist; leading "by " and " · Album" removed), TEXT_WITH_SEPARATOR (no title), TITLE_ONLY. On the legacy channel the hint in android.text is never used as an artist (verified structure); pl/ru/ja legacy titles are unchanged.
+4. **Copy (EN + ES)**: "Pixel 6 or newer" note in Help (always), Onboarding and Detect (standalone app installed or Android 13+); the "Waiting for Now Playing" notice says the same; **Now Playing settings** button opens the Now Playing app info, else Android System Intelligence app info, else Settings.
+5. **Reports / Diagnostics**: Now Playing app and ASI versions (PackageManager), last matched "package / channel (format)", last rejected "package / channel (reason)"; Detect → **Report this type** (package, channel, category, every text field MASKED, versions; preview, then Copy or Send by email). Allowlist + leak tests kept and extended.
+
+Additive DataStore keys (no Room change): `np_defaults_version`, `np_review_candidates`, `np_last_match`, `np_last_rejected`.
+
+### Verified on the Pixel 3 (Android 12, legacy path only)
+- Debug hook, preview (search only): legacy shape (title "Bohemian Rhapsody by Queen" + hint text) → TITLE_WITH_SEPARATOR; title "Bohemian Rhapsody" + text "Queen" → SPLIT_FIELDS/text; bigText "by Queen · A Night at the Opera" → SPLIT_FIELDS/bigText; all three found "Bohemian Rhapsody — Queen".
+- Real notifications through the listener (`adb shell cmd notification post -t '<title>' <tag> '<text>'`, package `com.android.shell` temporarily accepted): channel `shell_cmd` unknown → review notice shown immediately, masked example; **Use it** → next post processed as `SPLIT_FIELDS/text`; legacy shape → `TITLE_WITH_SEPARATOR` (hint ignored). Test titles were already in the history, so nothing was searched or added. Rules reset to defaults and test notifications removed afterwards.
+- Detect → Report this type: package, channel, masked fields, ASI `S.38.playstore.pixel3.508133481 (7290550)`, last match/rejection.
+- "Now Playing settings" on the Pixel 3 (app not installed) opened Android System Intelligence → App info.
+- API 37 emulator (Spanish): the note appears in Onboarding, Detect and Help.
+
+**NOT covered**: any Pixel 6+; the real restored notification; Android 13–17 hardware.
+
+### What I need from a tester with a Pixel 6+ on Android 16/17
+1. Update Now Playing and Android System Intelligence in the Play Store; turn on Now Playing notifications (Now Playing settings → Notifications, and allow Android System Intelligence notifications).
+2. Install the **debug** build (`app-debug.apk`, `adb install -r`), connect Spotify and allow notification access.
+3. Play a song near the phone; when the Now Playing notification appears, open Settings → Detect Now Playing (or wait for the "New Now Playing notification type detected" notice).
+4. On the card of the Now Playing notification tap **Report this type** and send it (it contains package, channel ID, category, which fields exist — title/text/subText/bigText — with masked values, and the Now Playing / ASI versions; nothing in clear).
+5. Optional, with adb: `adb logcat -s NowPlayingProcessor:I` while a song is recognized, to see `Now Playing format: …` and `New notification type for review: …`.
+With that I can make the right channel a default and confirm which format branch is used.
+
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
 
