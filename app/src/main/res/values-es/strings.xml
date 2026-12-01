@@ -109,7 +109,6 @@
     <string name="row_how_title">Cómo funciona y preguntas frecuentes</string>
     <string name="row_how_summary">Problemas habituales con el inicio de sesión y la detección</string>
     <string name="row_report_title">Informar de una canción fallida</string>
-    <string name="row_report_summary">Karaoke, instrumentales o versiones equivocadas</string>
     <string name="row_diagnostics_title">Diagnóstico</string>
     <string name="row_diagnostics_summary">Copia un resumen del estado para informar de errores (sin datos personales)</string>
 
@@ -194,4 +193,25 @@
     <string name="toast_no_browser">No se encontró ningún navegador</string>
     <string name="toast_no_email">No se encontró ninguna app de correo</string>
     <string name="send_email_chooser">Enviar correo…</string>
+
+    <!-- Informar de canción incorrecta -->
+    <string name="report_title">Informar de canción incorrecta</string>
+    <string name="report_general_subtitle">Sin relación con una canción de tu historial</string>
+    <string name="report_question">¿Qué ha fallado?</string>
+    <string name="report_reason_different">Otra canción</string>
+    <string name="report_reason_version">Versión incorrecta (karaoke, instrumental, tributo, en directo)</string>
+    <string name="report_reason_not_found">No encontrada</string>
+    <string name="report_reason_twice">Añadida dos veces</string>
+    <string name="report_reason_other">Otro</string>
+    <string name="report_comment_label">Detalles (opcional)</string>
+    <string name="report_comment_counter">%1$d/%2$d</string>
+    <string name="report_preview_title">Exactamente lo que se enviará</string>
+    <string name="report_choose_reason">Elige un motivo para ver el informe.</string>
+    <string name="report_privacy_note">No se envía nada a menos que pulses Copiar o Enviar por correo. Al enviar se abre tu propia app de correo, donde aún puedes editarlo o cancelarlo. Nunca se incluyen tu cuenta, tu lista ni tus otras canciones.</string>
+    <string name="report_send_email">Enviar por correo</string>
+    <string name="report_copied">Informe copiado</string>
+    <string name="report_no_email_copied">No se encontró ninguna app de correo. Se ha copiado el informe: pégalo en un correo a %1$s.</string>
+    <string name="report_more_options">Más opciones para %1$s</string>
+    <string name="row_report_wrong_title">Informar de una canción incorrecta</string>
+    <string name="row_report_wrong_summary">Revisa el informe y luego cópialo o envíalo por correo</string>
 </resources>

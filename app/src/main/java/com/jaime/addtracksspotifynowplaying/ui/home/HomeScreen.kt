@@ -1,5 +1,10 @@
 package com.jaime.addtracksspotifynowplaying.ui.home
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import android.content.Intent
 import android.provider.Settings
 import android.util.Log
@@ -91,6 +96,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenOnboarding: () -> Unit,
     onOpenDetect: () -> Unit,
+    onReport: (songId: Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     val songs = viewModel.songs.collectAsLazyPagingItems()
@@ -140,9 +146,9 @@ fun HomeScreen(
         var origin by remember { mutableStateOf(Offset.Zero) }
         val density = LocalDensity.current
         val list = @Composable { modifier: Modifier ->
-            SongList(songs, notices, twoPane, selectedSongId, onSongClick, modifier)
+            SongList(songs, notices, twoPane, selectedSongId, onSongClick, onReport, modifier)
         }
-        val detail = @Composable { modifier: Modifier -> DetailPane(viewModel, selectedSongId, modifier) }
+        val detail = @Composable { modifier: Modifier -> DetailPane(viewModel, selectedSongId, onReport, modifier) }
 
         Box(
             Modifier
@@ -263,6 +269,7 @@ private fun SongList(
     twoPane: Boolean,
     selectedSongId: Int?,
     onSongClick: (Int) -> Unit,
+    onReport: (Int) -> Unit,
     modifier: Modifier,
 ) {
     LazyColumn(
@@ -282,13 +289,17 @@ private fun SongList(
         }
         items(songs.itemCount, key = songs.itemKey { it.id }) { index ->
             val song = songs[index]
-            SongCard(song, selected = twoPane && song?.id == selectedSongId) { song?.let { onSongClick(it.id) } }
+            SongCard(
+                song,
+                selected = twoPane && song?.id == selectedSongId,
+                onReport = { song?.let { onReport(it.id) } },
+            ) { song?.let { onSongClick(it.id) } }
         }
     }
 }
 
 @Composable
-private fun DetailPane(viewModel: HomeViewModel, selectedSongId: Int?, modifier: Modifier) {
+private fun DetailPane(viewModel: HomeViewModel, selectedSongId: Int?, onReport: (Int) -> Unit, modifier: Modifier) {
     Box(modifier) {
         if (selectedSongId == null) {
             Text(
@@ -300,39 +311,59 @@ private fun DetailPane(viewModel: HomeViewModel, selectedSongId: Int?, modifier:
             val song by remember(selectedSongId) { viewModel.song(selectedSongId) }
                 .collectAsStateWithLifecycle(initialValue = null)
             // The Home FAB floats over this pane: leave room so the last lines can scroll clear of it.
-            song?.let { SongDetailContent(it, bottomSpace = FabClearance) }
+            song?.let { SongDetailContent(it, bottomSpace = FabClearance, onReport = { onReport(it.id) }) }
         }
     }
 }
 
 @Composable
-private fun SongCard(song: Song?, selected: Boolean, onClick: () -> Unit) {
+private fun SongCard(song: Song?, selected: Boolean, onReport: () -> Unit, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(enabled = song != null, onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(
-                displayNowPlaying(song?.nowPlayingSong),
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                song?.streamingName.orEmpty(),
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(12.dp)) {
+                Text(
+                    displayNowPlaying(song?.nowPlayingSong),
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    song?.streamingName.orEmpty(),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (song != null) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    // IconButton = 48dp touch target; TalkBack reads "More options for <song>".
+                    IconButton(onClick = { menu = true }) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.report_more_options, displayNowPlaying(song.nowPlayingSong)),
+                        )
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.report_title)) },
+                            onClick = { menu = false; onReport() },
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 /** Original SongDetails activity content. */
 @Composable
-fun SongDetailContent(song: Song, modifier: Modifier = Modifier, bottomSpace: Dp = 0.dp) {
+fun SongDetailContent(song: Song, modifier: Modifier = Modifier, bottomSpace: Dp = 0.dp, onReport: (() -> Unit)? = null) {
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -341,6 +372,11 @@ fun SongDetailContent(song: Song, modifier: Modifier = Modifier, bottomSpace: Dp
         DetailField(stringResource(R.string.detail_added), song.streamingName)
         DetailField(stringResource(R.string.detail_when), song.date)
         DetailField(stringResource(R.string.detail_info), song.infoSearch)
+        if (onReport != null) {
+            OutlinedButton(onClick = onReport, modifier = Modifier.padding(top = 8.dp)) {
+                Text(stringResource(R.string.report_title))
+            }
+        }
         if (bottomSpace > 0.dp) Spacer(Modifier.height(bottomSpace))
     }
 }

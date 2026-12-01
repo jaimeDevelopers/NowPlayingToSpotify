@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.ui
 
+import com.jaime.addtracksspotifynowplaying.ui.report.ReportSheet
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,10 @@ fun NowPlayingUi(backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.Ho
     val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     fun open(route: Route) = backStack.add(route)
 
+    // "Report wrong song" sheet: a history row id, or REPORT_GENERAL for a report not tied to a song.
+    var reportFor by rememberSaveable { mutableStateOf<Int?>(null) }
+    val report: (Int) -> Unit = { reportFor = it }
+
     // Onboarding once per launch while setup is incomplete (replaces the old launch dialog).
     var onboardingChecked by rememberSaveable { mutableStateOf(false) }
     val settings by homeViewModel.settings.collectAsStateWithLifecycle()
@@ -83,6 +88,7 @@ fun NowPlayingUi(backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.Ho
             onOpenSettings = { open(Route.Settings) },
             onOpenOnboarding = { open(Route.Onboarding) },
             onOpenDetect = { open(Route.Detect) },
+            onReport = report,
         )
 
         NavDisplay(
@@ -100,7 +106,7 @@ fun NowPlayingUi(backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.Ho
                     } else {
                         SubScreen(stringResource(R.string.app_name), back) {
                             val song by remember(key.id) { homeViewModel.song(key.id) }.collectAsStateWithLifecycle(null)
-                            song?.let { SongDetailContent(it) }
+                            song?.let { SongDetailContent(it, onReport = { report(it.id) }) }
                         }
                     }
                 }
@@ -113,6 +119,7 @@ fun NowPlayingUi(backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.Ho
                         onOpenDetect = { open(Route.Detect) },
                         onOpenHelp = { open(Route.Help) },
                         onOpenDiagnostics = { open(Route.Diagnostics) },
+                        onReportWrongSong = { report(REPORT_GENERAL) },
                     )
                 }
                 entry<Route.Detection> { DetectionScreen(settingsViewModel, onBack = back, onOpenDetect = { open(Route.Detect) }) }
@@ -122,4 +129,11 @@ fun NowPlayingUi(backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.Ho
             },
         )
     }
+
+    reportFor?.let { target ->
+        ReportSheet(songId = target.takeUnless { it == REPORT_GENERAL }, onDismiss = { reportFor = null })
+    }
 }
+
+/** Sheet target for a report not tied to a history row (history ids start at 1). */
+private const val REPORT_GENERAL = -1

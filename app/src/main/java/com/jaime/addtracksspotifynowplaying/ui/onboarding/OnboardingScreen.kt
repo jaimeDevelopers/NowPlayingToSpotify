@@ -76,7 +76,7 @@ fun OnboardingScreen(viewModel: SettingsViewModel, onDone: () -> Unit) {
                 if (s.syncing) {
                     CircularProgressIndicator(Modifier.size(24.dp))
                 } else {
-                    OutlinedButton(onClick = viewModel::sync, enabled = connected) { Text(stringResource(R.string.action_sync)) }
+                    OutlinedButton(onClick = { viewModel.sync(source = "onboarding") }, enabled = connected) { Text(stringResource(R.string.action_sync)) }
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

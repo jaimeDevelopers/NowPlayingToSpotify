@@ -166,6 +166,9 @@ class SongMatcher(
     }
 
     companion object {
+        /** Shown in reports ("SongMatcher v2"); bump when the scoring changes. */
+        const val VERSION = 2
+
         /** Calibrated on the evaluation set (see SongMatchingEvaluationTest / MIGRATION_NOTES). */
         const val DEFAULT_THRESHOLD = 0.80
         const val SONG_WEIGHT = 0.55

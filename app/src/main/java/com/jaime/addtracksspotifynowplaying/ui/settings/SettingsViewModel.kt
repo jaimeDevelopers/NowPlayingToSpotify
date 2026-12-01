@@ -37,7 +37,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     // App-scope actions: they finish even if the user leaves the screen.
-    fun sync() = launchApp { container.actions.sync() }
+    fun sync(source: String = "settings") = launchApp { container.actions.sync(source) }
     fun disconnect() = launchApp { container.actions.disconnect() }
     fun resetHistory() = launchApp { container.actions.resetHistory() }
     fun renamePlaylist(name: String) = launchApp { container.actions.renamePlaylist(name) }

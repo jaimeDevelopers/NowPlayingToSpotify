@@ -39,7 +39,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun refresh(listenerEnabled: Boolean) {
         container.appScope.launch {
             if (container.settings.current().spotifyEnabled && listenerEnabled) {
-                container.actions.sync()
+                container.actions.sync(source = "home refresh button")
             } else {
                 container.toast(R.string.toast_setup_first)
             }

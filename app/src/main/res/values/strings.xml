@@ -111,7 +111,6 @@
     <string name="row_how_title">How it works and FAQ</string>
     <string name="row_how_summary">Common problems with login and detection</string>
     <string name="row_report_title">Report a song that failed</string>
-    <string name="row_report_summary">Karaoke, instrumental or wrong versions</string>
     <string name="row_diagnostics_title">Diagnostics</string>
     <string name="row_diagnostics_summary">Copy a status summary for bug reports (no personal data)</string>
 
@@ -196,4 +195,25 @@
     <string name="toast_no_browser">No browser found</string>
     <string name="toast_no_email">No email app found</string>
     <string name="send_email_chooser">Send email…</string>
+
+    <!-- Report wrong song -->
+    <string name="report_title">Report wrong song</string>
+    <string name="report_general_subtitle">Not tied to a song in your history</string>
+    <string name="report_question">What went wrong?</string>
+    <string name="report_reason_different">Different song</string>
+    <string name="report_reason_version">Wrong version (karaoke, instrumental, tribute, live)</string>
+    <string name="report_reason_not_found">Not found</string>
+    <string name="report_reason_twice">Added twice</string>
+    <string name="report_reason_other">Other</string>
+    <string name="report_comment_label">Details (optional)</string>
+    <string name="report_comment_counter">%1$d/%2$d</string>
+    <string name="report_preview_title">Exactly what will be sent</string>
+    <string name="report_choose_reason">Choose a reason to see the report.</string>
+    <string name="report_privacy_note">Nothing is sent unless you tap Copy or Send by email. Sending opens your own email app, where you can still edit or cancel it. Your account, your playlist and your other songs are never included.</string>
+    <string name="report_send_email">Send by email</string>
+    <string name="report_copied">Report copied</string>
+    <string name="report_no_email_copied">No email app found. The report was copied: paste it into an email to %1$s.</string>
+    <string name="report_more_options">More options for %1$s</string>
+    <string name="row_report_wrong_title">Report a wrong song</string>
+    <string name="row_report_wrong_summary">See the report first, then copy or email it</string>
 </resources>

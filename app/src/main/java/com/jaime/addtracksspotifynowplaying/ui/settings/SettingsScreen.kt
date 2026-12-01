@@ -68,6 +68,7 @@ fun SettingsScreen(
     onOpenDetect: () -> Unit,
     onOpenHelp: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onReportWrongSong: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -172,7 +173,7 @@ fun SettingsScreen(
                     )
                     else -> stringResource(R.string.state_never_synced)
                 },
-                onClick = if (connected && !s.syncing) viewModel::sync else null,
+                onClick = if (connected && !s.syncing) ({ viewModel.sync(source = "settings") }) else null,
                 trailing = if (s.syncing) ({ CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }) else null,
             )
             SettingsRow(
@@ -208,11 +209,12 @@ fun SettingsScreen(
                 summary = stringResource(R.string.row_how_summary),
                 onClick = onOpenHelp,
             )
+            // In-app report (preview, then copy or email). The public spreadsheet stays on the Help screen.
             SettingsRow(
                 icon = Icons.AutoMirrored.Filled.Send,
-                title = stringResource(R.string.row_report_title),
-                summary = stringResource(R.string.row_report_summary),
-                onClick = { context.openUrl(Links.REPORT_SONGS) },
+                title = stringResource(R.string.row_report_wrong_title),
+                summary = stringResource(R.string.row_report_wrong_summary),
+                onClick = onReportWrongSong,
             )
             SettingsRow(
                 icon = Icons.Outlined.Build,

@@ -1,5 +1,7 @@
 package com.jaime.addtracksspotifynowplaying
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import android.util.Log
 import com.jaime.addtracksspotifynowplaying.data.settings.AppSettings
 import com.jaime.addtracksspotifynowplaying.data.spotify.ApiResult
@@ -18,6 +20,9 @@ class SpotifyActions(
 ) {
     private val _syncing = MutableStateFlow(false)
 
+    /** One sync at a time: two concurrent syncs would interleave their wipe-and-reload of the history. */
+    private val syncLock = Mutex()
+
     /** True while a playlist sync runs (progress indicator in the UI). */
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
@@ -29,7 +34,8 @@ class SpotifyActions(
     }
 
     /** Original `initPlaylist`, preceded by the login check like every `new Spotify(...)`. */
-    suspend fun sync(): SyncResult {
+    suspend fun sync(source: String): SyncResult = syncLock.withLock {
+        Log.i(TAG, "Sync requested by $source")
         _syncing.value = true
         try {
             verifyLogin()
@@ -47,7 +53,7 @@ class SpotifyActions(
                     },
                 )
             }
-            return result
+            result
         } finally {
             _syncing.value = false
         }
@@ -58,7 +64,7 @@ class SpotifyActions(
         when (container.network.auth.exchangeCode(code)) {
             is ApiResult.Success -> {
                 container.settings.setSpotifyEnabled(true)
-                sync()
+                sync(source = "login")
                 container.toast(R.string.toast_login_next, long = true)
             }
             is ApiResult.Failure -> {
@@ -84,7 +90,7 @@ class SpotifyActions(
     /** Saves a new playlist name (empty = "<year> Now Playing") and syncs, as the original did. */
     suspend fun renamePlaylist(name: String) {
         container.settings.setPlaylistName(name.trim().ifEmpty { AppSettings.defaultPlaylistName() })
-        if (container.settings.current().spotifyEnabled) sync()
+        if (container.settings.current().spotifyEnabled) sync(source = "playlist rename")
     }
 
     private companion object {
