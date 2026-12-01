@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying
 
+import com.jaime.addtracksspotifynowplaying.core.NotificationFields
 import android.app.Notification
 import android.content.ComponentName
 import android.net.ConnectivityManager
@@ -46,11 +47,11 @@ class GetNowPlayingNotifications : NotificationListenerService() {
         }
         // Cheap synchronous check first: almost every notification ends here.
         if (!container.processor.needsWork(sbn.packageName, channelId)) return
-        val title = sbn.titleOrNull()
+        val fields = sbn.fields()
         val online = isNetworkAvailable()
         scope.launch {
             // Offline: songs are skipped as before, but the notification still proves Now Playing works.
-            container.processor.onNotification(sbn.packageName, channelId, title.takeIf { online })
+            container.processor.onNotification(sbn.packageName, channelId, if (online) fields else NotificationFields())
         }
     }
 
@@ -96,5 +97,16 @@ class GetNowPlayingNotifications : NotificationListenerService() {
 
         private fun StatusBarNotification.titleOrNull(): String? =
             notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+
+        /** Every text field that may carry the song (the restored 2026 format is not verified). */
+        private fun StatusBarNotification.fields(): NotificationFields {
+            val e = notification.extras
+            return NotificationFields(
+                title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+                text = e.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+                subText = e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
+                bigText = e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+            )
+        }
     }
 }

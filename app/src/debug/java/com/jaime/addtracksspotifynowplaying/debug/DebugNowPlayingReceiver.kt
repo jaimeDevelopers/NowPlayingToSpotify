@@ -1,5 +1,7 @@
 package com.jaime.addtracksspotifynowplaying.debug
 
+import com.jaime.addtracksspotifynowplaying.core.NowPlayingExtractor
+import com.jaime.addtracksspotifynowplaying.core.NotificationFields
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -60,16 +62,32 @@ class DebugNowPlayingReceiver : BroadcastReceiver() {
                         lang,
                     )
                     "preview" -> {
-                        if (!container.detectionConfig.value.matches(pkg, channel) || title == null) {
+                        val separator = TitleParser.separatorFor(lang)
+                        val extracted = NowPlayingExtractor.extract(
+                            NotificationFields(title, intent.getStringExtra("text"), intent.getStringExtra("subText"), intent.getStringExtra("bigText")),
+                            separator,
+                            legacyChannel = channel.equals(NotificationFilter.MUSIC_CHANNEL_ID, ignoreCase = true),
+                        )
+                        if (!container.detectionConfig.value.matches(pkg, channel) || extracted == null) {
                             "Ignored"
                         } else {
-                            val separator = TitleParser.separatorFor(lang)
-                            val preview = container.spotify.searchPreview(title, separator)
-                            "Preview(separator=${separator?.let { "\"$it\"" }}, match=${preview.match}, uri=${preview.uri})\n" +
-                                preview.report
+                            val preview = container.spotify.searchPreview(extracted.title, separator)
+                            "Preview(format=${extracted.format}${extracted.field?.let { "/$it" }.orEmpty()}, " +
+                                "title=\"${extracted.title}\", separator=${separator?.let { "\"$it\"" }}, " +
+                                "match=${preview.match}, uri=${preview.uri})\n" + preview.report
                         }
                     }
-                    else -> container.processor.onNotification(pkg, channel, title, lang)
+                    // --es text / subText / bigText: the split formats (2026, unverified).
+                    else -> container.processor.onNotification(
+                        pkg, channel,
+                        NotificationFields(
+                            title = title,
+                            text = intent.getStringExtra("text"),
+                            subText = intent.getStringExtra("subText"),
+                            bigText = intent.getStringExtra("bigText"),
+                        ),
+                        lang,
+                    )
                 }
                 Log.i(TAG, "mode=$mode lang=$lang title=\"$title\" -> $result")
             } catch (e: Exception) {

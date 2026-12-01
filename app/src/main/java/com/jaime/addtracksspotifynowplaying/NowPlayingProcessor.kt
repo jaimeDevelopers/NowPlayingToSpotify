@@ -1,5 +1,7 @@
 package com.jaime.addtracksspotifynowplaying
 
+import com.jaime.addtracksspotifynowplaying.core.NowPlayingExtractor
+import com.jaime.addtracksspotifynowplaying.core.NotificationFields
 import android.util.Log
 import com.jaime.addtracksspotifynowplaying.core.DetectionConfig
 import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
@@ -56,10 +58,19 @@ class NowPlayingProcessor(
             DetectionConfig.KNOWN_NON_MUSIC_CHANNELS.none { it.equals(channelId, ignoreCase = true) } &&
             channelId !in recordedUnmatched
 
+    /** Title-only entry (legacy callers, tests). */
     suspend fun onNotification(
         packageName: String?,
         channelId: String?,
         title: String?,
+        language: String = Locale.getDefault().language,
+    ): Result = onNotification(packageName, channelId, NotificationFields(title = title), language)
+
+    /** Full entry: every text field of the notification (the 2026 format is not verified). */
+    suspend fun onNotification(
+        packageName: String?,
+        channelId: String?,
+        fields: NotificationFields,
         language: String = Locale.getDefault().language,
     ): Result {
         val cfg = config()
@@ -75,7 +86,13 @@ class NowPlayingProcessor(
             return Result.Ignored
         }
         markSeen()
-        if (title == null) return Result.Ignored
+        val extracted = NowPlayingExtractor.extract(
+            fields,
+            TitleParser.separatorFor(language),
+            legacyChannel = channelId.equals(NotificationFilter.MUSIC_CHANNEL_ID, ignoreCase = true),
+        ) ?: return Result.Ignored
+        Log.i(TAG, "Now Playing format ${extracted.format}${extracted.field?.let { " ($it)" }.orEmpty()} from $packageName / $channelId")
+        val title = extracted.title
         return mutex.withLock {
             if (!settings.markIfNewSong(title, NotificationFilter::isNewSong)) {
                 Result.Debounced

@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying
 
+import com.jaime.addtracksspotifynowplaying.core.NotificationFields
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.jaime.addtracksspotifynowplaying.NowPlayingProcessor.Result
 import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
@@ -53,6 +54,25 @@ class NowPlayingProcessorTest {
     fun tearDown() {
         scope.cancel()
         server.close()
+    }
+
+    // ---- notification formats (2026: split fields are unverified) -------------------------------
+
+    @Test
+    fun legacyNotificationWithItsHintTextSearchesTheTitle() = runBlocking {
+        repeat(4) { server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body("""{"tracks":{"total":0,"items":[]}}""").build()) }
+        processor.onNotification("com.google.android.as", MUSIC, NotificationFields("The River by Bruce Springsteen", text = "Tap to see your song history"), "en")
+        assertEquals("The River Bruce Springsteen", server.takeRequest().url.queryParameter("q"))
+    }
+
+    @Test
+    fun splitFormatFromAConfirmedChannelSearchesSongAndArtist() = runBlocking {
+        settings.acceptDetected("com.google.android.apps.pixel.nowplaying", "recognized_music")
+        val p = NowPlayingProcessor(settings, SpotifyRepository(network.api, settings, FakeSongStore()),
+            config = { runBlocking { settings.current().detection } }, clock = { 1234L })
+        repeat(4) { server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body("""{"tracks":{"total":0,"items":[]}}""").build()) }
+        p.onNotification("com.google.android.apps.pixel.nowplaying", "recognized_music", NotificationFields("Bohemian Rhapsody", text = "Queen"), "en")
+        assertEquals("Bohemian Rhapsody Queen", server.takeRequest().url.queryParameter("q"))
     }
 
     @Test
