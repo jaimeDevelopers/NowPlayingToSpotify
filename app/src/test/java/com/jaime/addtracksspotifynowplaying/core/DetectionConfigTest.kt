@@ -16,6 +16,7 @@ class DetectionConfigTest {
         val d = DetectionConfig.DEFAULT
         assertTrue(d.matches("com.google.android.as", music))
         assertTrue(d.matches("com.google.intelligence.sense", music))
+        assertTrue(d.matches("com.google.android.apps.pixel.nowplaying", music))
         assertFalse(d.matches("com.google.android.as", "Captions"))
         assertFalse(d.matches("com.spotify.music", music))
     }

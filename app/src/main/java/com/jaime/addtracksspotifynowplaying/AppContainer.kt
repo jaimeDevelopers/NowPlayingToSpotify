@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying
 
+import kotlinx.coroutines.launch
 import android.app.Application
 import android.content.Context
 import android.widget.Toast
@@ -29,6 +30,10 @@ class AppContainer(context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val settings = AppSettings(appContext.settingsDataStore)
+
+    init {
+        appScope.launch { settings.upgradeDetectionDefaults() }
+    }
     private val database = SongDatabase.create(appContext)
     val songs = SongRepository(database.songDao(), database.correctionDao())
     val network = SpotifyNetwork(settings)

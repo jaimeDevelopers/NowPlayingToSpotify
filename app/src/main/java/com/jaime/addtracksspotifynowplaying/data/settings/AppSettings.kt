@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.data.settings
 
+import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.SharedPreferencesMigration
@@ -66,6 +67,9 @@ fun Settings.channelsToSuggest(now: Long): Set<String> {
     if (seen != null && seen >= since) return emptySet()
     return unmatchedChannels - unmatchedDismissed
 }
+
+/** 2 = the standalone Now Playing app package was added (2026). */
+const val DETECTION_DEFAULTS_VERSION = 2
 
 const val UNMATCHED_GRACE_MS = 10 * 60 * 1000L
 
@@ -158,6 +162,23 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
             if (channelId != null && channels.isNotEmpty()) it[Keys.NP_CHANNELS] = channels + channelId
             it.remove(Keys.NP_UNMATCHED)
             it.remove(Keys.NP_UNMATCHED_SINCE)
+        }
+    }
+
+    /**
+     * One-time: a package list stored before the standalone Now Playing app existed (edited, or saved
+     * by "Use this" in Detect) gets that package added once. Lists never stored follow the defaults
+     * anyway. Runs once, so a user who removes the package later keeps it removed.
+     */
+    suspend fun upgradeDetectionDefaults() {
+        store.edit {
+            if ((it[Keys.NP_DEFAULTS_VERSION] ?: 1) >= DETECTION_DEFAULTS_VERSION) return@edit
+            it[Keys.NP_PACKAGES]?.let { stored ->
+                if (stored.none { p -> p.equals(NotificationFilter.NOW_PLAYING_APP_PACKAGE, ignoreCase = true) }) {
+                    it[Keys.NP_PACKAGES] = stored + NotificationFilter.NOW_PLAYING_APP_PACKAGE
+                }
+            }
+            it[Keys.NP_DEFAULTS_VERSION] = DETECTION_DEFAULTS_VERSION
         }
     }
 
@@ -255,6 +276,9 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         val NP_UNMATCHED = stringSetPreferencesKey("np_unmatched_channels")
         val NP_UNMATCHED_SINCE = longPreferencesKey("np_unmatched_since")
         val NP_UNMATCHED_DISMISSED = stringSetPreferencesKey("np_unmatched_dismissed")
+
+        /** Additive: which default-package upgrades were applied to a stored package list. */
+        val NP_DEFAULTS_VERSION = intPreferencesKey("np_defaults_version")
     }
 
     companion object {

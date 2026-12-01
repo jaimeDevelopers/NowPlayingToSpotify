@@ -8,7 +8,11 @@ package com.jaime.addtracksspotifynowplaying.core
  *   it owns the channel `com.google.intelligence.sense.ambientmusic.MusicNotificationChannel`.
  * - `com.google.intelligence.sense` (Pixel Ambient Services): the original code used it below API 30;
  *   not verified on hardware.
- * Both are accepted on every API level because the exact cut-over is undocumented.
+ * - `com.google.android.apps.pixel.nowplaying` (standalone "Now Playing" app, Pixel 6+, since the
+ *   March 2026 Pixel Drop; Play listing exists). Which package posts the notifications restored in
+ *   Sept 2026 (this app or Android System Intelligence), on which channel and in which format, is NOT
+ *   verified: unknown channels go to the review notice instead of being dropped.
+ * All are accepted on every API level because the exact cut-over is undocumented.
  *
  * Android System Intelligence also posts unrelated notifications (Live Caption, model downloads), so
  * only the ambient-music channel is accepted by default. Users can change both lists (DetectionConfig).
@@ -17,9 +21,10 @@ object NotificationFilter {
 
     const val NOW_PLAYING_PACKAGE_30 = "com.google.android.as"
     const val NOW_PLAYING_PACKAGE_UNDER_30 = "com.google.intelligence.sense"
+    const val NOW_PLAYING_APP_PACKAGE = "com.google.android.apps.pixel.nowplaying"
 
     @JvmField
-    val NOW_PLAYING_PACKAGES: Set<String> = setOf(NOW_PLAYING_PACKAGE_30, NOW_PLAYING_PACKAGE_UNDER_30)
+    val NOW_PLAYING_PACKAGES: Set<String> = setOf(NOW_PLAYING_PACKAGE_30, NOW_PLAYING_PACKAGE_UNDER_30, NOW_PLAYING_APP_PACKAGE)
 
     /** Channel id observed on device: `com.google.intelligence.sense.ambientmusic.MusicNotificationChannel`. */
     const val MUSIC_CHANNEL_MARKER = "ambientmusic"

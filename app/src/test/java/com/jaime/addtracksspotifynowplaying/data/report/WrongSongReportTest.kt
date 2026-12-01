@@ -127,7 +127,7 @@ class WrongSongReportTest {
             "Searches:\n  Bohemian Rhapsody Queen",
             "App: 5.1.0 (50)",
             "Android: 12 (API 31), Google Pixel 3, en-US",
-            "Now Playing rules: packages=com.google.android.as, com.google.intelligence.sense; " +
+            "Now Playing rules: packages=com.google.android.apps.pixel.nowplaying, com.google.android.as, com.google.intelligence.sense; " +
                 "channels=com.google.intelligence.sense.ambientmusic.MusicNotificationChannel",
         )
         expected.forEach { assertTrue("missing \"$it\" in:\n$text", text.contains(it)) }

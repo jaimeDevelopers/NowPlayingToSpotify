@@ -13,6 +13,8 @@
     <queries>
         <package android:name="com.google.android.as" />
         <package android:name="com.google.intelligence.sense" />
+        <!-- Standalone Now Playing app (Pixel 6+, 2026): shown as installed + its version in diagnostics. -->
+        <package android:name="com.google.android.apps.pixel.nowplaying" />
     </queries>
 
     <application
