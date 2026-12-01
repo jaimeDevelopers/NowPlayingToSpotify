@@ -100,6 +100,8 @@ class SpotifyRepository(
                     streamingName = RecognitionFlow.displayName(track.name, track.artistNames),
                     date = entry.addedAt ?: "",
                     infoSearch = RecognitionFlow.SYNCED_INFO,
+                    spotifyTrackId = track.id,
+                    addedByApp = false,
                 )
             }
             songs.insertAll(rows)
@@ -143,21 +145,22 @@ class SpotifyRepository(
             })
         }
 
+        override fun trackId(track: SpotifyTrack) = track.id
         override fun name(track: SpotifyTrack) = track.name
         override fun artists(track: SpotifyTrack) = track.artistNames
         override fun info(): String? = report.takeIf { it.isNotEmpty() }?.toString()
 
-        override suspend fun addToPlaylist(track: SpotifyTrack) {
+        override suspend fun addToPlaylist(track: SpotifyTrack): Boolean {
             val playlistId = settings.current().playlist?.id
             val uri = track.trackUri
             if (playlistId == null || uri == null) {
                 Log.w(TAG, "Cannot add track: playlist not synced or track has no id")
-                return
+                return false
             }
             // As before, a failed add is logged and the song is still recorded.
-            when (val result = apiCall { api.addItems(playlistId, AddItemsBody(listOf(uri))) }) {
-                is ApiResult.Success -> Log.i(TAG, "Added $uri (${track.name}) to the playlist")
-                is ApiResult.Failure -> Log.w(TAG, "Add to playlist failed: $result")
+            return when (val result = apiCall { api.addItems(playlistId, AddItemsBody(listOf(uri))) }) {
+                is ApiResult.Success -> true.also { Log.i(TAG, "Added $uri (${track.name}) to the playlist") }
+                is ApiResult.Failure -> false.also { Log.w(TAG, "Add to playlist failed: $result") }
             }
         }
     }

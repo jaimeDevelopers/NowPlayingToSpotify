@@ -31,14 +31,21 @@ class FakeSongStore : SongStore {
 
     override suspend fun findByNowPlaying(nowPlaying: String) = rows
         .firstOrNull { it.nowPlayingSong.equals(nowPlaying, ignoreCase = true) }
-        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName) }
+        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName, it.spotifyTrackId) }
 
     override suspend fun findByStreaming(streaming: String) = rows
         .firstOrNull { it.streamingName.equals(streaming, ignoreCase = true) }
-        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName) }
+        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName, it.spotifyTrackId) }
 
-    override suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?) {
-        rows += Song(id = rows.size + 1, nowPlayingSong = nowPlaying, streamingName = streaming, date = date, infoSearch = info)
+    override suspend fun findByTrackId(trackId: String) = rows
+        .firstOrNull { it.spotifyTrackId == trackId }
+        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName, it.spotifyTrackId) }
+
+    override suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean) {
+        rows += Song(
+            id = rows.size + 1, nowPlayingSong = nowPlaying, streamingName = streaming, date = date, infoSearch = info,
+            spotifyTrackId = trackId, addedByApp = addedByApp,
+        )
     }
 
     override suspend fun update(nowPlaying: String, streaming: String?, info: String?) {
@@ -48,7 +55,7 @@ class FakeSongStore : SongStore {
     override suspend fun deleteAll() = rows.clear()
 
     override suspend fun insertAll(songs: List<Song>) {
-        songs.forEach { insert(it.nowPlayingSong.orEmpty(), it.streamingName.orEmpty(), it.date.orEmpty(), it.infoSearch) }
+        songs.forEach { rows += it.copy(id = rows.size + 1) }
     }
 }
 
@@ -116,7 +123,7 @@ class SpotifyRepositoryTest {
     @Test
     fun songAlreadyInPlaylistIsNotAddedAgain() = runBlocking {
         settings.savePlaylist(PlaylistInfo("pl", "n", "me", 1))
-        songs.insert(RecognitionFlow.NOT_DETECTED, "Song by: Artist", "", RecognitionFlow.SYNCED_INFO)
+        songs.insert(RecognitionFlow.NOT_DETECTED, "Song by: Artist", "", RecognitionFlow.SYNCED_INFO, null, false)
         server.enqueue(json("""{"tracks":{"total":1,"items":[${track("t1", "Song", "Artist")}]}}"""))
 
         assertEquals(Outcome.ALREADY_IN_PLAYLIST, repo.recognize("Song by Artist", " by "))
@@ -128,7 +135,7 @@ class SpotifyRepositoryTest {
 
     @Test
     fun repeatedTitleMakesNoRequest() = runBlocking {
-        songs.insert("Song by Artist", "Song by: Artist", "", null)
+        songs.insert("Song by Artist", "Song by: Artist", "", null, null, false)
         assertEquals(Outcome.ALREADY_PROCESSED, repo.recognize("Song by Artist", " by "))
         assertEquals(0, server.requestCount)
     }
@@ -158,6 +165,24 @@ class SpotifyRepositoryTest {
         server.enqueue(json("""{"error":{"status":403}}""", code = 403))
         assertEquals(Outcome.ADDED, repo.recognize("Song by Artist", " by "))
         assertEquals(1, songs.rows.size)
+        // ...but it is not marked as added by this app, so a later correction never removes it.
+        assertEquals(false, songs.rows.single().addedByApp)
+    }
+
+    @Test
+    fun sameTrackUnderAnotherTitleIsLinkedWithoutASecondAdd() = runBlocking {
+        settings.savePlaylist(PlaylistInfo("pl", "n", "me", 0))
+        server.enqueue(json("""{"tracks":{"total":1,"items":[${track("t1", "Song", "Artist")}]}}"""))
+        server.enqueue(json("""{"snapshot_id":"x"}""", code = 201))
+        assertEquals(Outcome.ADDED, repo.recognize("Song by Artist", " by "))
+        take(); take()
+
+        server.enqueue(json("""{"tracks":{"total":1,"items":[${track("t1", "Song", "Artist")}]}}"""))
+        assertEquals(Outcome.ALREADY_ADDED, repo.recognize("Song (Radio Edit) by Artist", " by "))
+        take() // the search only: no second POST /items
+        assertEquals(3, server.requestCount)
+        assertEquals(listOf("t1", "t1"), songs.rows.map { it.spotifyTrackId })
+        assertEquals(listOf(true, false), songs.rows.map { it.addedByApp })
     }
 
     // ---- playlist sync ----------------------------------------------------------------------
@@ -172,7 +197,7 @@ class SpotifyRepositoryTest {
     fun syncFindsExistingPlaylistOnSecondPageAndReloadsHistory() = runBlocking {
         settings.setSpotifyEnabled(true)
         settings.setPlaylistName("My List")
-        songs.insert("old", "old", "", null)
+        songs.insert("old", "old", "", null, null, false)
         val page1 = (0 until 20).joinToString(",") { """{"id":"p$it","name":"P$it","owner":{"id":"me"}}""" }
         server.enqueue(json("""{"total":21,"items":[$page1]}"""))
         server.enqueue(json("""{"total":21,"items":[{"id":"mine","name":"My List","owner":{"id":"me"},"items":{"total":3}}]}"""))
@@ -191,6 +216,9 @@ class SpotifyRepositoryTest {
         assertEquals(PlaylistInfo("mine", "My List", "me", 3), settings.current().playlist)
         assertEquals(listOf("A by: X", "B by: Y"), songs.rows.map { it.streamingName })
         assertTrue(songs.rows.all { it.nowPlayingSong == RecognitionFlow.NOT_DETECTED && it.infoSearch == RecognitionFlow.SYNCED_INFO })
+        // v2 columns: synced rows carry the track ID (dedup by ID) and are never "added by this app".
+        assertEquals(listOf("a", "b"), songs.rows.map { it.spotifyTrackId })
+        assertTrue(songs.rows.all { it.addedByApp == false })
         assertEquals("20", take().url.queryParameter("limit"))
         assertEquals("20", take().url.queryParameter("offset"))
         assertEquals("/v1/playlists/mine/items", take().url.encodedPath)
@@ -216,7 +244,7 @@ class SpotifyRepositoryTest {
     @Test
     fun syncReportsApiFailureWithoutTouchingHistory() = runBlocking {
         settings.setSpotifyEnabled(true)
-        songs.insert("keep", "keep", "", null)
+        songs.insert("keep", "keep", "", null, null, false)
         server.enqueue(json("""{"error":{"status":500}}""", code = 500))
         val result = repo.syncPlaylist()
         assertTrue(result is SyncResult.Failed)

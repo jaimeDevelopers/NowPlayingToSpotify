@@ -2,6 +2,7 @@ package com.jaime.addtracksspotifynowplaying.data.db
 
 import android.content.Context
 import androidx.paging.PagingSource
+import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -15,9 +16,10 @@ import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
 /**
- * History row. The schema MUST stay identical to the Java entity shipped in v4.x (table name,
- * column names/order, nullability): Room checks an identity hash
- * (1d6502570b17069612caed84e6f2aa3c) and would crash existing installs on any difference.
+ * History row. Version 1 is the Java entity shipped in v4.x (identity hash
+ * 1d6502570b17069612caed84e6f2aa3c, pinned by SchemaCompatibilityTest). Version 2 only ADDS two
+ * nullable columns (auto-migration 1 -> 2, ALTER TABLE ADD COLUMN; existing rows keep their data and
+ * get NULL). Never rename or remove the original columns.
  */
 @Entity(tableName = "Song_table")
 data class Song(
@@ -26,6 +28,13 @@ data class Song(
     @ColumnInfo(name = "streamingSong") val streamingName: String?,
     @ColumnInfo(name = "date") val date: String?,
     @ColumnInfo(name = "infoSearch") val infoSearch: String?,
+    /** v2: Spotify track ID of [streamingName]; NULL on rows stored before v2. */
+    @ColumnInfo(name = "spotifyTrackId") val spotifyTrackId: String? = null,
+    /**
+     * v2: true = this app added the track to the playlist for this row; false = it did not (synced,
+     * already there, linked duplicate, failed); NULL = unknown (rows stored before v2).
+     */
+    @ColumnInfo(name = "addedByApp") val addedByApp: Boolean? = null,
 )
 
 @Dao
@@ -52,6 +61,9 @@ interface SongDao {
     @Query("SELECT * FROM Song_table WHERE streamingSong LIKE :streamingSong LIMIT 1")
     suspend fun findByStreaming(streamingSong: String): Song?
 
+    @Query("SELECT * FROM Song_table WHERE spotifyTrackId = :trackId LIMIT 1")
+    suspend fun findByTrackId(trackId: String): Song?
+
     /** Newest first (the old list showed the table reversed). */
     @Query("SELECT * FROM Song_table ORDER BY id DESC")
     fun pagingSource(): PagingSource<Int, Song>
@@ -63,7 +75,12 @@ interface SongDao {
     fun count(): Flow<Int>
 }
 
-@Database(entities = [Song::class], version = 1, exportSchema = true)
+@Database(
+    entities = [Song::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class SongDatabase : RoomDatabase() {
     abstract fun songDao(): SongDao
 

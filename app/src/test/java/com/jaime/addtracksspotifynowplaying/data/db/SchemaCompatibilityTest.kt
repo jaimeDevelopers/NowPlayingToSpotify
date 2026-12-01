@@ -28,4 +28,17 @@ class SchemaCompatibilityTest {
             ),
         )
     }
+
+    /** Version 2 = version 1 + two nullable columns at the end (additive only; see SongDatabaseMigrationTest). */
+    @Test
+    fun version2OnlyAddsNullableColumns() {
+        val v2 = File("schemas/${SongDatabase::class.java.name}/2.json").readText()
+        assertTrue(
+            v2.contains(
+                "CREATE TABLE IF NOT EXISTS `\${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`nowPlayingSong` TEXT, `streamingSong` TEXT, `date` TEXT, `infoSearch` TEXT, " +
+                    "`spotifyTrackId` TEXT, `addedByApp` INTEGER)",
+            ),
+        )
+    }
 }

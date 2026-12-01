@@ -1,0 +1,61 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "541e0f9b87bc5aaa401ae5d3fbd9a6dc",
+    "entities": [
+      {
+        "tableName": "Song_table",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nowPlayingSong` TEXT, `streamingSong` TEXT, `date` TEXT, `infoSearch` TEXT, `spotifyTrackId` TEXT, `addedByApp` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nowPlayingSong",
+            "columnName": "nowPlayingSong",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "streamingName",
+            "columnName": "streamingSong",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "infoSearch",
+            "columnName": "infoSearch",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "spotifyTrackId",
+            "columnName": "spotifyTrackId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "addedByApp",
+            "columnName": "addedByApp",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '541e0f9b87bc5aaa401ae5d3fbd9a6dc')"
+    ]
+  }
+}

@@ -16,8 +16,15 @@ class SongRepository(private val dao: SongDao) : SongStore {
     override suspend fun findByStreaming(streaming: String) =
         dao.findByStreaming(streaming)?.toRow()
 
-    override suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?) =
-        dao.insert(Song(nowPlayingSong = nowPlaying, streamingName = streaming, date = date, infoSearch = info))
+    override suspend fun findByTrackId(trackId: String) = dao.findByTrackId(trackId)?.toRow()
+
+    override suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?, trackId: String?, addedByApp: Boolean) =
+        dao.insert(
+            Song(
+                nowPlayingSong = nowPlaying, streamingName = streaming, date = date, infoSearch = info,
+                spotifyTrackId = trackId, addedByApp = addedByApp,
+            ),
+        )
 
     override suspend fun update(nowPlaying: String, streaming: String?, info: String?) =
         dao.updateSong(nowPlaying, streaming, info)
@@ -34,5 +41,5 @@ class SongRepository(private val dao: SongDao) : SongStore {
 
     fun count() = dao.count()
 
-    private fun Song.toRow() = RecognitionFlow.Row(nowPlayingSong, streamingName)
+    private fun Song.toRow() = RecognitionFlow.Row(nowPlayingSong, streamingName, spotifyTrackId)
 }
