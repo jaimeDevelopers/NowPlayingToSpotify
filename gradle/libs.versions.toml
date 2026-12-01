@@ -23,9 +23,9 @@ spotifyAuth = "5.0.0"
 # Phase 2 keeps the legacy Java stack; removed in Phase 3.
 spotifyAuthLegacy = "2.0.1"
 kaaesSpotifyWebApi = "0.4.1"
-# 1.7 is the shipped version. Newer versions changed JaroWinklerDistance from a
-# similarity to a distance; see MIGRATION_NOTES.md before bumping.
-commonsText = "1.7"
+# Since 1.7 JaroWinklerDistance returns a distance; the app uses JaroWinklerSimilarity,
+# which returns the values the shipped 1.7 JaroWinklerDistance returned (guarded by TrackMatcherTest).
+commonsText = "1.15.0"
 
 junit = "4.13.2"
 androidxTestJunit = "1.3.0"

@@ -42,6 +42,7 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     annotationProcessor(libs.androidx.room.compiler)
     implementation(libs.commons.text)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kaaes.spotify.web.api)
     implementation(libs.spotify.auth.legacy)
 
