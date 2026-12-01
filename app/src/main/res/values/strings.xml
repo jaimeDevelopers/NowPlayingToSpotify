@@ -13,7 +13,6 @@
     <string name="open_settings_positive">Settings</string>
     <string name="no">No</string>
     <string name="remember_setup">Remmenber, connect to spotify and enable the notificacion listener (go settings)</string>
-    <string name="enable_first">Please, first enable spotify and notification listener</string>
 
     <!-- Song details -->
     <string name="detail_recognized">Song recognize by Google:</string>
@@ -51,5 +50,4 @@
     <string name="save_playlist_name">Save playlist name</string>
     <string name="synchronize">synchronize the playlist</string>
     <string name="connect">Connect</string>
-    <string name="enable_spotify_first">Please, first enable spotify</string>
 </resources>
