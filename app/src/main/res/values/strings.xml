@@ -264,4 +264,9 @@
     <string name="np2026_body">Since March 2026 Now Playing is a separate app, and for months it stopped showing the song notification this app reads. Google is bringing these notifications back gradually. To get them:\n1. Update Now Playing and Android System Intelligence in the Play Store.\n2. Go to Settings → Display → Lock screen → Now Playing → Notifications and allow Android System Intelligence notifications (on some versions: Now Playing settings → Notifications).\nUntil Google turns the notifications on for your phone, no songs can appear here, even with everything set up.</string>
     <string name="action_open_now_playing">Now Playing settings</string>
     <string name="login_state_mismatch">the answer did not match this login request</string>
+    <string name="reconnect_title">Reconnect to Spotify</string>
+    <string name="reconnect_body">This version signs in to Spotify in a safer way, and your previous session can no longer be renewed (or it expired). Connect once more: your history, playlist and settings are kept. Songs are added again as soon as you reconnect.</string>
+    <string name="reconnect_action">Reconnect</string>
+    <string name="state_reconnect">Reconnect needed. Tap to connect</string>
+    <string name="reconnect_first">Reconnect to Spotify first</string>
 </resources>

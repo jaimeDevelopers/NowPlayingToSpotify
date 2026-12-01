@@ -19,6 +19,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * The Spotify session cannot be used (signed out / reconnect needed). Thrown while searching so the
+ * song is skipped WITHOUT being recorded as "not found" (it can be recognized again after reconnecting).
+ */
+class SessionExpiredException : Exception("Spotify session expired; reconnect needed")
+
 sealed interface SyncResult {
     data class Synced(
         val playlist: PlaylistInfo,
@@ -191,6 +197,7 @@ class SpotifyRepository(
         // An empty query always failed with HTTP 400 before; skip the request (same outcome).
         if (query.isBlank()) return null
         suspend fun fetch(offset: Int) = apiCall { api.searchTracks(query, pageSize, offset) }
+            .also { if (it == ApiResult.Failure.Unauthorized) throw SessionExpiredException() }
             .getOrNull()?.tracks?.takeIf { it.items.isNotEmpty() }
 
         val first = fetch(0) ?: return null

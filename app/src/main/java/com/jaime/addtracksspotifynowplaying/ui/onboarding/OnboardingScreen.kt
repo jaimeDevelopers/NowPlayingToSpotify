@@ -54,7 +54,7 @@ fun OnboardingScreen(viewModel: SettingsViewModel, onDone: () -> Unit) {
 
     SubScreen(stringResource(R.string.onboarding_title), onDone) {
         val s = state ?: return@SubScreen
-        val connected = s.settings.spotifyEnabled
+        val connected = s.settings.spotifyEnabled && !s.settings.needsReconnect
         val synced = s.settings.lastSyncAt != null || s.settings.playlist != null
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(16.dp),

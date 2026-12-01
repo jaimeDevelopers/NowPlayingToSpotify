@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying
 
+import com.jaime.addtracksspotifynowplaying.data.spotify.SessionExpiredException
 import com.jaime.addtracksspotifynowplaying.core.NotificationMeta
 import com.jaime.addtracksspotifynowplaying.core.NotificationTypes
 import com.jaime.addtracksspotifynowplaying.core.ReviewCandidate
@@ -39,6 +40,9 @@ class NowPlayingProcessor(
         data object Debounced : Result
 
         data class Processed(val outcome: RecognitionFlow.Outcome) : Result
+
+        /** Spotify must be reconnected: the song is skipped quietly (nothing recorded, no toast). */
+        data object NeedsReconnect : Result
     }
 
     private val mutex = Mutex()
@@ -47,6 +51,9 @@ class NowPlayingProcessor(
 
     @Volatile
     private var lastMatchWritten: String? = null
+
+    @Volatile
+    private var reconnectLogged = false
 
     /**
      * Cheap, synchronous pre-check for the listener: false means nothing to do at all (no coroutine,
@@ -115,6 +122,12 @@ class NowPlayingProcessor(
             settings.setLastMatch(match)
         }
         val title = extracted.title
+        if (settings.current().needsReconnect) {
+            if (!reconnectLogged) Log.i(TAG, "Spotify reconnect needed: songs are skipped until then")
+            reconnectLogged = true
+            return Result.NeedsReconnect
+        }
+        reconnectLogged = false
         return mutex.withLock {
             if (!settings.markIfNewSong(title, NotificationFilter::isNewSong)) {
                 Result.Debounced
@@ -138,8 +151,15 @@ class NowPlayingProcessor(
     suspend fun process(title: String, language: String = Locale.getDefault().language): Result =
         mutex.withLock { recognizeLocked(title, language) }
 
-    private suspend fun recognizeLocked(title: String, language: String): Result =
+    private suspend fun recognizeLocked(title: String, language: String): Result = try {
         Result.Processed(spotify.recognize(title, TitleParser.separatorFor(language)))
+    } catch (_: SessionExpiredException) {
+        // The session died during this song: nothing was recorded; let the same song count again
+        // after reconnecting.
+        settings.clearLastSong()
+        Log.i(TAG, "Spotify session expired while recognizing: skipped")
+        Result.NeedsReconnect
+    }
 
     private companion object {
         const val TAG = "NowPlayingProcessor"

@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.ui.home
 
+import com.jaime.addtracksspotifynowplaying.ui.spotify.rememberSpotifyLogin
 import com.jaime.addtracksspotifynowplaying.ui.components.openNowPlayingSettings
 import com.jaime.addtracksspotifynowplaying.core.ReviewCandidate
 import androidx.compose.material3.Button
@@ -106,6 +107,7 @@ fun HomeScreen(
     val songs = viewModel.songs.collectAsLazyPagingItems()
     val status = rememberDeviceStatus()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val login = rememberSpotifyLogin()
     var manualText by rememberSaveable { mutableStateOf<Int?>(null) }
 
     manualText?.let { ManualInstructionsDialog(stringResource(it)) { manualText = null } }
@@ -115,6 +117,8 @@ fun HomeScreen(
         statusNotices(
             status = status,
             spotifyConnected = s?.spotifyEnabled ?: true,
+            needsReconnect = s?.needsReconnect ?: false,
+            onReconnect = login,
             nowPlayingSeen = s?.nowPlayingSeenAt != null,
             review = s?.reviewCandidates?.firstOrNull(),
             batteryHintDismissed = s?.batteryHintDismissed ?: true,
@@ -204,6 +208,8 @@ fun HomeScreen(
 private fun LazyListScope.statusNotices(
     status: DeviceStatus,
     spotifyConnected: Boolean,
+    needsReconnect: Boolean,
+    onReconnect: () -> Unit,
     nowPlayingSeen: Boolean,
     review: ReviewCandidate?,
     batteryHintDismissed: Boolean,
@@ -217,6 +223,19 @@ private fun LazyListScope.statusNotices(
     onOpenBattery: () -> Unit,
     onDismissBattery: () -> Unit,
 ) {
+    if (needsReconnect) {
+        // One action, shown until the user reconnects (old-flow session after the PKCE update, or an
+        // expired/revoked session). History, playlist and settings are untouched.
+        item(key = "reconnect") {
+            NoticeCard(
+                title = stringResource(R.string.reconnect_title),
+                body = stringResource(R.string.reconnect_body),
+                emphasized = true,
+            ) {
+                Button(onClick = onReconnect) { Text(stringResource(R.string.reconnect_action)) }
+            }
+        }
+    }
     if (!spotifyConnected || !status.listenerEnabled) {
         item(key = "setup") {
             NoticeCard(

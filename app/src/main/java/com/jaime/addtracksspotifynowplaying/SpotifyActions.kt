@@ -28,6 +28,10 @@ class SpotifyActions(
 
     /** Original `new Spotify(...)` side effect: token check + "Login on Spotify OK" toast. */
     suspend fun verifyLogin() {
+        if (container.settings.current().needsReconnect) {
+            Log.i(TAG, "Login check skipped: reconnect needed")
+            return
+        }
         val ok = container.spotify.verifyLogin()
         Log.i(TAG, "Login check: ${if (ok) "OK" else "not logged in"}")
         if (ok) container.toast(R.string.toast_login_ok)
@@ -36,6 +40,10 @@ class SpotifyActions(
     /** Original `initPlaylist`, preceded by the login check like every `new Spotify(...)`. */
     suspend fun sync(source: String): SyncResult = syncLock.withLock {
         Log.i(TAG, "Sync requested by $source")
+        if (container.settings.current().needsReconnect) {
+            container.toast(R.string.reconnect_first)
+            return@withLock SyncResult.Failed(ApiResult.Failure.Unauthorized)
+        }
         _syncing.value = true
         try {
             verifyLogin()

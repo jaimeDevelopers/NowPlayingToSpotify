@@ -116,10 +116,11 @@ fun SettingsScreen(
                 summary = null,
                 state = when {
                     !connected -> stringResource(R.string.state_not_connected)
+                    s.settings.needsReconnect -> stringResource(R.string.state_reconnect)
                     s.accountName != null -> stringResource(R.string.state_connected_as, s.accountName)
                     else -> stringResource(R.string.state_connected)
                 },
-                onClick = { if (connected) dialog = SettingsDialog.DISCONNECT else login() },
+                onClick = { if (connected && !s.settings.needsReconnect) dialog = SettingsDialog.DISCONNECT else login() },
             )
 
             // 2. Notification access
