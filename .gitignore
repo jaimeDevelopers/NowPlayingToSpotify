@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 .kotlin/
+# Signing secrets: never commit (see keystore.properties.example)
+/keystore.properties
+*.jks
+*.keystore
+*.pepk

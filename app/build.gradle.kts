@@ -17,6 +17,17 @@ val spotifyClientSecret: String = run {
         ?: "".also { logger.warn("WARNING: spotify.clientSecret is not set; Spotify login will not work.") }
 }
 
+// Upload-key signing for Play. The values come ONLY from the git-ignored keystore.properties at the
+// repository root (see keystore.properties.example). Without it, release builds stay unsigned.
+val keystoreProps: Properties = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val releaseSigningKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val hasReleaseSigning: Boolean = releaseSigningKeys.all { !keystoreProps.getProperty(it).isNullOrBlank() }
+if (!hasReleaseSigning) {
+    logger.warn("keystore.properties missing or incomplete: release builds will be UNSIGNED.")
+}
+
 android {
     namespace = "com.jaime.addtracksspotifynowplaying"
     // Android 17 QPR minor SDK (37.1) is required by Compose 1.13; targetSdk stays 37.
@@ -39,8 +50,20 @@ android {
         compose = true
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
