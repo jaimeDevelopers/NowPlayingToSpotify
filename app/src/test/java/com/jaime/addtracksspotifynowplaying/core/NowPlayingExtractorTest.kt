@@ -19,8 +19,8 @@ class NowPlayingExtractorTest {
 
     @Test
     fun legacySongByArtistTitleIsUsedAsIsAndTheHintIgnored() {
-        assertEquals(ExtractedSong("The River by Bruce Springsteen", TITLE_WITH_SEPARATOR),
-            x(NotificationFields("The River by Bruce Springsteen", text = hint), legacy = true))
+        assertEquals(ExtractedSong("Hotel California by Eagles", TITLE_WITH_SEPARATOR),
+            x(NotificationFields("Hotel California by Eagles", text = hint), legacy = true))
     }
 
     @Test

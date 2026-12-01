@@ -14,7 +14,7 @@ import okhttp3.Request
 
 /**
  * DEBUG ONLY. Answers "can a refresh token from the old confidential flow be refreshed with
- * client_id only (PKCE-style, no secret)?" against the real accounts service. Logs ONLY the HTTP
+ * client_id only (PKCE style)?" against the real accounts service. Logs ONLY the HTTP
  * status, the `error` code and whether a refresh token came back — never tokens or the body.
  * If it succeeds, the returned tokens are saved so the session keeps working.
  */
@@ -26,7 +26,7 @@ internal object RefreshProbe {
             .add("grant_type", "refresh_token")
             .add("refresh_token", refreshToken)
             .add("client_id", SpotifyConfig.CLIENT_ID)
-            .build() // deliberately NO client_secret and NO Authorization header
+            .build() // deliberately client_id only, no client authentication header
         val request = Request.Builder().url(SpotifyConfig.ACCOUNTS_BASE_URL.trimEnd('/') + "/api/token").post(body).build()
         OkHttpClient().newCall(request).execute().use { response ->
             val text = response.body.string()
@@ -35,7 +35,7 @@ internal object RefreshProbe {
                 val access = json["access_token"]?.jsonPrimitive?.contentOrNull
                 val rotated = json["refresh_token"]?.jsonPrimitive?.contentOrNull
                 if (access != null) container.settings.saveTokens(access, rotated ?: refreshToken)
-                "HTTP ${response.code}: refreshed WITHOUT secret (tokens saved; new refresh token returned: ${rotated != null})"
+                "HTTP ${response.code}: refreshed with client_id only (tokens saved; new refresh token returned: ${rotated != null})"
             } else {
                 val error = json?.get("error")?.jsonPrimitive?.contentOrNull
                 val description = json?.get("error_description")?.jsonPrimitive?.contentOrNull

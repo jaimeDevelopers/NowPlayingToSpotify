@@ -65,8 +65,8 @@ data class Settings(
     val authMethod: String? = null,
 ) {
     /**
-     * Spotify was connected but the session cannot be used: it comes from the old flow (needs the
-     * client secret to refresh, which the app no longer has) or it was signed out (expired/revoked).
+     * Spotify was connected but the session cannot be used: it comes from the old confidential flow (cannot
+     * be refreshed with PKCE) or it was signed out (expired/revoked).
      */
     val needsReconnect: Boolean get() = spotifyEnabled && (authMethod != AUTH_PKCE || accessToken == null)
 }
@@ -86,7 +86,7 @@ interface TokenStore {
     /** Saves tokens obtained with Authorization Code + PKCE (the only flow since 5.1) and marks the session. */
     suspend fun saveTokens(accessToken: String, refreshToken: String?)
 
-    /** [AUTH_PKCE] for sessions from the PKCE flow; null for sessions from the old flow (client secret). */
+    /** [AUTH_PKCE] for sessions from the PKCE flow; null for sessions from the old confidential flow. */
     suspend fun authMethod(): String?
 
     /** The session cannot be refreshed any more: drop the tokens, keep everything else (reconnect). */

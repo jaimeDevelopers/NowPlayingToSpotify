@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 /**
  * Spotify login: Authorization Code + PKCE through android-auth (Spotify app, else browser). The
  * library forwards our code_challenge (both paths) and returns the code for a CODE request; the app
- * exchanges it with the verifier — no client secret. Verifier and state live in saved state, so they
+ * exchanges it with the verifier (no client credentials). Verifier and state live in saved state, so they
  * survive process death until the callback. Returns the function that starts the login; the result
  * is handled on the app scope so it survives navigation.
  */

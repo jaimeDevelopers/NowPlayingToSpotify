@@ -61,8 +61,8 @@ class NowPlayingProcessorTest {
     @Test
     fun legacyNotificationWithItsHintTextSearchesTheTitle() = runBlocking {
         repeat(4) { server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body("""{"tracks":{"total":0,"items":[]}}""").build()) }
-        processor.onNotification("com.google.android.as", MUSIC, NotificationFields("The River by Bruce Springsteen", text = "Tap to see your song history"), "en")
-        assertEquals("The River Bruce Springsteen", server.takeRequest().url.queryParameter("q"))
+        processor.onNotification("com.google.android.as", MUSIC, NotificationFields("Hotel California by Eagles", text = "Tap to see your song history"), "en")
+        assertEquals("Hotel California Eagles", server.takeRequest().url.queryParameter("q"))
     }
 
     @Test

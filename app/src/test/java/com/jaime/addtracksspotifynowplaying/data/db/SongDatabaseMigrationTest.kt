@@ -42,7 +42,7 @@ class SongDatabaseMigrationTest {
     private val v1Rows = listOf(
         listOf(1, "Bohemian Rhapsody by Queen", "Bohemian Rhapsody by: Queen", "2026-12-01 09:41:21",
             "My search 10: Bohemian Rhapsody Queen.\n\n*Score: 1.0000 (song 1.0000, artist 1.0000)\nStream: Bohemian Rhapsody by: Queen with a popularity 89\nGoogle: Bohemian Rhapsody by Queen"),
-        listOf(2, "Not detected", "The River by: Bruce Springsteen", "2026-12-01T07:09:00Z", "No searched yet by your music app"),
+        listOf(2, "Not detected", "Hotel California by: Eagles", "2026-12-01T07:09:00Z", "No searched yet by your music app"),
         listOf(3, "Glorbnak Thrumple by Zxqv Vortlemeyer", "Fail to search this song", "2026-12-01 10:50:52", "My search 10: Glorbnak Thrumple Zxqv Vortlemeyer."),
         listOf(4, "Группа крови, Кино", "Группа крови by: Kino", "2025-05-04 22:10:00", "My search 10: Группа крови Кино."),
         listOf(5, "夜に駆ける (YOASOBI)", "夜に駆ける by: YOASOBI", "2025-06-01 08:00:00", null),
@@ -52,9 +52,9 @@ class SongDatabaseMigrationTest {
 
     /** Rows written after the track-ID change: every combination of track ID and added-by-app. */
     private val v2Rows = listOf(
-        listOf(10, "Sympathique by Pink Martini", "Sympathique (Je ne veux pas travailler) by: Pink Martini", "2026-12-01 11:00:37", "My search 10: Sympathique Pink Martini.", "1sKpay0q1lsH8RgafNzdI1", 1),
-        listOf(11, "Not detected", "Chandelier by: Sia", "2026-12-01T05:32:39Z", "No searched yet by your music app", "4VrWlk8IQxevMvERoX08iC", 0),
-        listOf(12, "Song (Radio Edit) by Artist", "Song by: Artist", "2026-12-01 12:00:00", "info", "4VrWlk8IQxevMvERoX08iD", 0),
+        listOf(10, "Imagine by John Lennon", "Imagine - Remastered 2010 by: John Lennon", "2026-12-01 11:00:37", "My search 10: Imagine John Lennon.", "test-track-id-imagine", 1),
+        listOf(11, "Not detected", "Hey Jude by: The Beatles", "2026-12-01T05:32:39Z", "No searched yet by your music app", "test-track-id-heyjude", 0),
+        listOf(12, "Song (Radio Edit) by Artist", "Song by: Artist", "2026-12-01 12:00:00", "info", "test-track-id-song", 0),
         listOf(13, "Old title by Old Artist", "Old by: Artist", "2024-01-01 00:00:00", "My search 10: Old Artist.", null, null),
         listOf(14, "Unknown by Nobody", "Fail to search this song", "2026-12-01 10:00:00", "My search 10: Unknown Nobody.", null, 0),
         listOf(15, null, null, null, null, null, null),
@@ -148,9 +148,9 @@ class SongDatabaseMigrationTest {
         assertEquals(13, before.size)
 
         openWithRoom { room ->
-            val sympathique = requireNotNull(room.songDao().findByTrackId("1sKpay0q1lsH8RgafNzdI1"))
-            assertEquals(true, sympathique.addedByApp)
-            assertEquals(false, room.songDao().findByTrackId("4VrWlk8IQxevMvERoX08iC")?.addedByApp)
+            val imagine = requireNotNull(room.songDao().findByTrackId("test-track-id-imagine"))
+            assertEquals(true, imagine.addedByApp)
+            assertEquals(false, room.songDao().findByTrackId("test-track-id-heyjude")?.addedByApp)
             assertNull(room.songDao().findByNowPlaying("Old title by Old Artist")?.addedByApp)
         }
 

@@ -18,3 +18,5 @@
 *.jks
 *.keystore
 *.pepk
+# Private maintainer notes (never commit)
+/CLAUDE.local.md

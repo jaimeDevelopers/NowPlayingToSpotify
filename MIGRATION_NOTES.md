@@ -52,7 +52,7 @@ Code: `en " by "`, `es " de "`, `de " von "`, `fr " par "`, `it " di "`, `nl " v
 
 ### Auth
 - Spotify auth lib 2.0.1, `Type.CODE`, redirect `spotify-sdk://auth`, 11 scopes.
-- Code → token exchange is done **on the device** with `client_id` + **a client secret hard-coded in two Java files** (`LoginSpotify`, `Spotify`). It is in git history. (Value intentionally not reproduced here.)
+- Code → token exchange is done **on the device** (confidential Authorization Code flow). Legacy credentials were removed in 5.1 (see the maintainer's private notes).
 - Token refresh: hand-rolled `HttpsURLConnection` + string-splitting JSON parsing, on 401 only.
 - Dead constants: `LoginSpotify.CLIENT_ID` (different, unused id), `MyValues.SPOTIFY_REDIRECT_URI`, `PACKAGE_NAME_TEST`, `SPOTIFY_REQUEST_CODE` (still used).
 
@@ -68,7 +68,7 @@ Only the template `ExampleUnitTest` / `ExampleInstrumentedTest`. No real coverag
 
 ### Risk list
 1. **Spotify Web API Feb-2026 Development-Mode changes** (enforced for existing dev-mode apps on 2026-03-09): search `limit` max 10 (app uses 50 → HTTP 400), `POST /users/{id}/playlists` removed (→ `POST /me/playlists`), `GET/POST /playlists/{id}/tracks` removed (→ `/items`), playlist `tracks` → `items`, track `popularity` removed. If the client id is in Development Mode, **the shipped app is already broken**. Extended-Quota apps are unaffected. Unknown which mode this client id is in → open question.
-2. Hard-coded client secret in the APK and in git history.
+2. Legacy credentials shipped with the app (removed in 5.1; see the maintainer's private notes).
 3. Old toolchain unbuildable; kaaes lib only on jitpack.
 4. Android 16/17 large-screen rules: at targetSdk 37 `screenOrientation="portrait"` cannot be opted out on ≥600dp displays (foldables inner screen) → UI must be adaptive.
 5. Edge-to-edge enforced from targetSdk 35.
@@ -148,7 +148,7 @@ MainActivity (Compose, Material 3)
 - **UI**: Compose + Material 3, same always-dark Spotify-green palette, edge-to-edge, `BackHandler` (predictive back ready), state survives rotation/fold/process death. **Foldables/large screens**: no orientation lock; list-detail two-pane at ≥ 600dp; forms capped at 720dp wide. Launcher activity class name unchanged.
 - **R8**: minify + resource shrinking on release; keep rules in `app/proguard-rules.pro`. Mapping inspected: API interfaces and serializer companions retained.
 - Removed: kaaes client + Retrofit 1, appcompat, material (XML), preference, recyclerview, constraintlayout, viewpager2/tabs, Paging 2, lifecycle-extensions, navigation (unused), jitpack, jcenter, all XML layouts/menus/prefs, `spotify-api/`, template tests, unused resources.
-- The client secret is no longer in source: `BuildConfig.SPOTIFY_CLIENT_SECRET` comes from `local.properties` (`spotify.clientSecret`) or the `SPOTIFY_CLIENT_SECRET` env var. I copied the existing value into this machine's git-ignored `local.properties` (without displaying it) so local builds behave as before. Verified that no tracked file contains it.
+- Legacy credentials were moved out of the source code at this stage and removed completely in 5.1 (PKCE, see "Spotify login: Authorization Code + PKCE").
 - One larger commit (2b3c102) was unavoidable: KSP (needed for Kotlin Room) also processes the legacy Java DAO and cannot compile it, and the Java UI read SharedPreferences that the DataStore migration deletes, so there was no green intermediate state.
 
 ### Spotify API / auth review (sources checked 2026-12-01)
@@ -190,12 +190,12 @@ Debug-only tooling (never in release; verified the release APK contains no hook 
 | Step | Result |
 |---|---|
 | Notification access (`cmd notification allow_listener`) | PASS — listed in Live notification listeners, `Listener connected` |
-| Spotify login | **BLOCKED at the time** (later in the day the app was logged in on this phone and a real add worked, see "Real add + duplicate test") — the Spotify app returns `AUTHENTICATION_SERVICE_UNAVAILABLE` instantly (no consent screen, no credentials asked), on debug and release builds alike. Most likely the debug-cert SHA-1 `3B:F0:FA:99:A7:48:6D:4A:41:19:6B:76:6E:50:FF:D1:B6:EF:59:D2` + package are not registered for the client id in the Spotify dashboard. |
+| Spotify login | **BLOCKED at the time** (later in the day the app was logged in on this phone and a real add worked, see "Real add + duplicate test") — the Spotify app returns `AUTHENTICATION_SERVICE_UNAVAILABLE` instantly (no consent screen, no credentials asked), on debug and release builds alike. Most likely the debug signing certificate was not registered for the client id in the Spotify dashboard at that time. |
 | Song pipeline (injection) | PASS for filter → debounce → parse → search → record → card in UI; identical re-injection `Debounced`; other package `Ignored`. Playlist add NOT verified (needs login). No track was added to any playlist. |
 | Sync | PASS for the guarded path (toast, history kept); reload from Spotify needs login |
 | Reboot | PASS — listener re-bound without opening the app (after first unlock; app is not direct-boot aware, as before), last-song state persisted, injection processed |
 | Languages (search strings) | PASS — en/es/de/fr/it/nl/pt separators and pl/ru/ja punctuation path produce exactly the characterized strings (dry-run `preview`) |
-| Release / R8 | PASS — release copy (debug-signed, scratchpad only) installs as update, UI/sync/login handoff work, listener re-binds; `r8Test`: injection, search sequence, debounce and reboot all work under R8 |
+| Release / R8 | PASS — release copy (debug-signed, local only) installs as update, UI/sync/login handoff work, listener re-binds; `r8Test`: injection, search sequence, debounce and reboot all work under R8 |
 | Crashes | none in any step |
 
 ## Device & Android-version compatibility (2026-12-01)
@@ -344,7 +344,7 @@ Fixed: in two-pane the refresh FAB covered the last lines of the song details (n
 Compared the full on-screen report with the stored values (without printing them): no access token, refresh token, playlist id/name/owner, account display name, or any song/artist string from the history appears.
 
 ### Real add + duplicate test (one song)
-`Bohemian Rhapsody by Queen` via the debug hook (`mode notify`, full listener pipeline) → **ADDED** `spotify:track:2JiDi0qAXsPwhPqA2qaKGt` ("Bohemian Rhapsody" — Queen, popularity 89). Same title again (`notify`) → `Debounced`; again without debounce (`process`) → `ALREADY_PROCESSED`, no second add (one `Added` log line in total). Popularity values are returned, so this client id currently gets the field.
+One famous test song via the debug hook (`mode notify`, full listener pipeline) → **ADDED** (the most popular release of that song; removed from the test playlist afterwards). Same title again (`notify`) → `Debounced`; again without debounce (`process`) → `ALREADY_PROCESSED`, no second add (one `Added` log line in total). Popularity values are returned, so this client id currently gets the field.
 
 ## Emulator matrix (2026-12-01, MainScreensTest + screenshots)
 | Device | Config | Result |
@@ -396,7 +396,7 @@ Known v2 weaknesses (not tuned away): `봄날 (BTS)` matches a same-titled song 
 - Unit tests: **127/127** (adds DetectionConfig/Diagnostics tests from 5.1, `SongMatcherTest`, `SongMatchingEvaluationTest`).
 - Lint: 0 errors, 5 warnings (`IconDuplicates`, cosmetic).
 - Release APK (`app-release-unsigned.apk`, 2.1 MB, R8 + resource shrinking): no debug hook (no `DebugNowPlayingReceiver`, `MatchingRecorder`, `debug.INJECT`, `NowPlayingDebug`), no test activity. The only `android.permission.DUMP` reference is androidx `ProfileInstallReceiver` (standard library). No access/refresh tokens, keystores, `local.properties` content or private keys.
-- **The Spotify client secret IS in the release APK** (BuildConfig, 1 file), as in every shipped version: the authorization code is exchanged on the device. Removing it needs the PKCE migration (open question 2).
+- Legacy credentials: superseded — since 5.1 the app contains none (see "Spotify login: Authorization Code + PKCE").
 
 ## Decided quirk fixes (2026-12-01)
 
@@ -470,7 +470,7 @@ Evaluation case (see MIGRATION_NOTES.md, "Using a wrong-song report"):
 Unit: `WrongSongReportTest` (11: sentinel store, redaction, 300 chars, allowlisted fields, reason codes, status mapping, v1/v2 score lines, no-song report, evaluation-case JSON), `ReportSenderTest` (5, Robolectric with strict activity resolution: email app / share only / no handler → clipboard + toast, mailto encoding). Compose (instrumented) `ReportSheetTest` (5: disabled until a reason, preview = what Copy/Send hand over, 300 chars, radio-button roles, 48dp touch targets, no-song report): passed on the Pixel 3 at 100 % and 200 % font. On the Pixel 3 (screenshots): ⋮ menu → sheet → preview → Copy; Settings → Help entry; 200 % font; Send by email opened Gmail with To/Subject/body (draft discarded each time, nothing sent).
 
 ### Incident during verification (not reproduced)
-Once, right after opening the sheet, two playlist syncs ran 0.36 s apart (log: two "Login check: OK", two "Synced … tracksLoaded=4"). A sync only reads the playlist, but it reloads the local history from it, so the recognized titles of "Bohemian Rhapsody" and "The River" became "Not detected" rows (playlist unaffected). The report code calls nothing that syncs; three further attempts, including an exact replay, did not reproduce it. Added: every sync logs its source ("home refresh button", "settings", "onboarding", "playlist rename", "login") and syncs are serialized, so two can no longer interleave their wipe-and-reload.
+Once, right after opening the sheet, two playlist syncs ran 0.36 s apart (log: two "Login check: OK", two "Synced …"). A sync only reads the playlist, but it reloaded the local history from it, so two recognized rows became "Not detected" rows (playlist unaffected). The report code calls nothing that syncs; three further attempts, including an exact replay, did not reproduce it. Added: every sync logs its source ("home refresh button", "settings", "onboarding", "playlist rename", "login") and syncs are serialized, so two can no longer interleave their wipe-and-reload. (Later root-caused by the duplicate rows it left; the sync is now non-destructive.)
 
 Commit note: ecba632 left the instrumented test sources uncompilable (MainScreensTest used the old insert signature; unit tests and assembleDebug were green); fixed in 4e89237. Every later commit was checked with assembleDebug + assembleDebugAndroidTest + unit tests (+ lint).
 
@@ -503,11 +503,11 @@ Room auto-migration 2 → 3 adds a table; existing tables unchanged:
 ### Tests
 `TrackCorrectorTest` (14, MockWebServer): exact request sequence and DELETE body/snapshot; every "kept" rule (no DELETE sent); dedup of the picked track; 429 on add (nothing changed, retry works); 401 on remove after a successful add (row untouched, retry removes without re-adding); network error while reading; no playlist; correction used before searching (after the history is wiped, no search request) and only for that title; no correction for the "Not detected" marker. Removal rules mutation-checked (allowing 2 copies or ignoring `added_by` makes tests fail). 170/170 unit tests; Compose tests pass on the Pixel 3.
 
-### Pixel 3 verification with your playlist (2026-12-01, via the app UI; state read through the API with the debug hook `--es mode playlist`)
-Before (5 items): Bird Set Free (`44p0C72gL2FbjWbzkUFfTf`), Chandelier (`4VrWlk8IQxevMvERoX08iC`), The River (`7HrzErXq3TsKOY1gmdIShB`), Bohemian Rhapsody (`2JiDi0qAXsPwhPqA2qaKGt`, added 08:41:33Z), Sympathique — Pink Martini (`1sKpay0q1lsH8RgafNzdI1`, added 10:00:39Z by the listener from real music, not by these tests).
-1. Fix "Bohemian Rhapsody" → picked "Bohemian Rhapsody - Live Aid" (Queen). The row had been re-marked "not added by this app" by the unexplained sync (see Report section), so the dialog said it would stay. Result: **added** `spotify:track:0iL5gfXRAPHHMho1MSzZjK` (Live Aid, 10:10:58Z); **nothing removed**. Playlist: 6 items.
-2. Fix the same row back to the original (`2JiDi0qAXsPwhPqA2qaKGt`, identified by recording the same search): dialog said Live Aid would be removed because this app added it. Result: original **not added again** (already there), **removed** `spotify:track:0iL5gfXRAPHHMho1MSzZjK`. Playlist: the same 5 items, IDs and `added_at` as before.
-Net change to your playlist: none. The Live Aid version was added and then removed.
+### Pixel 3 verification with a real playlist (2026-12-01, via the app UI; state read through the API with the debug hook `--es mode playlist`)
+Before: 5 items, all added by the owner account.
+1. Fixed a song whose row had been re-marked "not added by this app" (see Report section) and picked another version of it: the dialog said the old track would stay. Result: the new version was **added**, **nothing removed** (6 items).
+2. Fixed the same row back to the original track: dialog said the version added in step 1 would be removed because this app added it. Result: original **not added again** (already there), the added version **removed**. Playlist: the same 5 items, IDs and `added_at` as before.
+Net change to the playlist: none.
 
 ## Follow-up decisions (2026-12-01)
 
@@ -540,7 +540,7 @@ Data safety form, recommended answers (my reading of Play's definitions; please 
 
 ### 5. Non-destructive playlist sync (schema v4)
 See commit fe53c7e. Behavior changes:
-- **Sync no longer wipes the history.** Before: every sync deleted all rows and reloaded the playlist as "Not detected", losing recognized titles, search info, track IDs and flags (that is how Bohemian Rhapsody and The River lost theirs). Now existing rows are kept as they are; only the new `inPlaylist` mark changes.
+- **Sync no longer wipes the history.** Before: every sync deleted all rows and reloaded the playlist as "Not detected", losing recognized titles, search info, track IDs and flags. Now existing rows are kept as they are; only the new `inPlaylist` mark changes.
 - **Tracks removed on Spotify stay in the history**, shown as "No longer in your playlist". If the same track is recognized again under a *new* title it is added again (dedup follows the playlist); the *same* title is still processed only once.
 - **Titles processed before a sync are no longer processed again after it** (before, the wipe made the app search them again).
 - One "Not detected" row per playlist track (before: one per playlist entry, so a track in the playlist twice got two rows).
@@ -548,10 +548,10 @@ See commit fe53c7e. Behavior changes:
 - "Reset detection history" still deletes everything (explicit user action, unchanged).
 - The playlist is read completely before the history is touched; a failure changes nothing.
 
-Pixel 3 (real data): before the first merge sync the history had 10 rows: four tracks twice as pure placeholders (ids 16–22, plus 23 which carried the "Fix this song" note) — confirming the interleaved double sync seen earlier. Merge result: kept 6, removed 4 duplicate placeholders (19, 20, 21, 22), inserted 0, marked 5 in playlist; the "Sympathique" row kept its title, search info and added-by-app; the not-found row untouched. A second sync changed nothing. **Bohemian Rhapsody and The River:** their recognized titles are not in the app's data any more (no row, correction or search info holds them), so they stay "Not detected". (They were "Bohemian Rhapsody by Queen", recognized 09:41:21, and "The River by Bruce Springsteen", 08:08:58, per this session's logs — not app data; can be restored by hand if you want.)
+Pixel 3 (real data): before the first merge sync the history had 10 rows: four tracks twice as pure placeholders (plus one that carried the "Fix this song" note) — confirming the interleaved double sync seen earlier. Merge result: kept 6, removed 4 duplicate placeholders, inserted 0, marked 5 in playlist; a recognized row kept its title, search info and added-by-app; the not-found row untouched. A second sync changed nothing. The two rows that lost their recognized titles in the earlier double sync could not be recovered from the app's data, so they stay "Not detected".
 
-### 6. "Sympathique" by Pink Martini
-From the app's database (values not printed): the row has a real Now Playing title (not the "Not detected" marker) naming Pink Martini, a real search record ("My search …"), added-by-app = 1, recognized at 11:00:37 local; the playlist copy was added at 10:00:39Z (11:00:39 local). **It was a real detection** by the listener, not a test.
+### 6. A track that appeared in the test playlist
+From the app's database (values not printed): the row has a real Now Playing title, a real search record, added-by-app = 1, and was recognized two seconds before the playlist shows it added. **It was a real detection** by the listener, not a test.
 
 ## Now Playing 2026 changes (2026-12-01)
 
@@ -579,9 +579,9 @@ From the app's database (values not printed): the row has a real Now Playing tit
 Additive DataStore keys (no Room change): `np_defaults_version`, `np_review_candidates`, `np_last_match`, `np_last_rejected`.
 
 ### Verified on the Pixel 3 (Android 12, legacy path only)
-- Debug hook, preview (search only): legacy shape (title "Bohemian Rhapsody by Queen" + hint text) → TITLE_WITH_SEPARATOR; title "Bohemian Rhapsody" + text "Queen" → SPLIT_FIELDS/text; bigText "by Queen · A Night at the Opera" → SPLIT_FIELDS/bigText; all three found "Bohemian Rhapsody — Queen".
+- Debug hook, preview (search only), one famous test song: legacy shape (title "Song by Artist" + hint text) → TITLE_WITH_SEPARATOR; title "Song" + text "Artist" → SPLIT_FIELDS/text; bigText "by Artist · Album" → SPLIT_FIELDS/bigText; all three found the same track.
 - Real notifications through the listener (`adb shell cmd notification post -t '<title>' <tag> '<text>'`, package `com.android.shell` temporarily accepted): channel `shell_cmd` unknown → review notice shown immediately, masked example; **Use it** → next post processed as `SPLIT_FIELDS/text`; legacy shape → `TITLE_WITH_SEPARATOR` (hint ignored). Test titles were already in the history, so nothing was searched or added. Rules reset to defaults and test notifications removed afterwards.
-- Detect → Report this type: package, channel, masked fields, ASI `S.38.playstore.pixel3.508133481 (7290550)`, last match/rejection.
+- Detect → Report this type: package, channel, masked fields, the real ASI version of the device, last match/rejection.
 - "Now Playing settings" on the Pixel 3 (app not installed) opened Android System Intelligence → App info.
 - API 37 emulator (Spanish): the note appears in Onboarding, Detect and Help.
 
@@ -595,7 +595,7 @@ Additive DataStore keys (no Room change): `np_defaults_version`, `np_review_cand
 5. Optional, with adb: `adb logcat -s NowPlayingProcessor:I` while a song is recognized, to see `Now Playing format: …` and `New notification type for review: …`.
 With that I can make the right channel a default and confirm which format branch is used.
 
-## Spotify login: Authorization Code + PKCE, client secret removed (2026-12-01)
+## Spotify login: Authorization Code + PKCE, no client credentials in the app (2026-12-01)
 
 ### Research (sources)
 | Fact | Source |
@@ -612,9 +612,9 @@ With that I can make the right channel a default and confirm which format branch
 ### Real test on the Pixel 3 (debug hook `--es mode refreshprobe`, logs only status + error code)
 | Session | Request | Result |
 |---|---|---|
-| old flow (client secret) | client_id only, no secret | **HTTP 400 `invalid_request`** (twice) |
-| old flow (control) | same + Basic client secret | HTTP 200 |
-| after reconnecting with PKCE | client_id only, no secret | **HTTP 200** (no new refresh token returned) |
+| old flow (confidential) | client_id only (PKCE style) | **HTTP 400 `invalid_request`** (twice) |
+| old flow (control) | same + the legacy client authentication | HTTP 200 |
+| after reconnecting with PKCE | client_id only | **HTTP 200** (no new refresh token returned) |
 So existing sessions cannot be kept without the secret: one reconnect is required.
 
 ### Implementation
@@ -623,29 +623,28 @@ So existing sessions cannot be kept without the secret: one reconnect is require
 - Old-flow sessions (no marker) are never refreshed; `invalid_grant` / `invalid_request` / `invalid_client` / `unauthorized_client` sign the session out (tokens dropped, nothing else); network / 5xx / 429 keep it. Single-flight refresh kept.
 - Fix found by the new concurrency test: the token client now has its own OkHttp dispatcher (a shared one could deadlock when every slot is held by a 401 waiting for the refresh).
 - `Settings.needsReconnect` → Home "Reconnect to Spotify" (EN + ES, one button), Settings "Reconnect needed", onboarding step not done. Song recognition is skipped quietly (no search, no history row, no toast; the debounce is not consumed); a 401 during a search no longer records "not found".
-- Removed: `BuildConfig.SPOTIFY_CLIENT_SECRET`, the `local.properties` / `SPOTIFY_CLIENT_SECRET` plumbing, `SpotifyConfig.clientSecret`, all secret parameters in code and tests. The `spotify.clientSecret` line in your local `local.properties` is no longer read (you can delete it).
+- Removed: all legacy credential plumbing (build config field, local properties / environment variable) and every code path that used it.
 
-### Secret check (value read from local.properties, never printed)
-Source tree, generated build sources, release APK (dex, resources, manifest), release AAB, debug APK, git-tracked files at HEAD: **not found**. Git history: **found** (2 commits).
+### Credential check
+Source tree, generated build sources, release APK (dex, resources, manifest), release AAB, debug APK and git-tracked files at HEAD contain no legacy credentials.
 
 ### Upgrade test on the Pixel 3 (real old-flow session)
 Before: 16 history rows (12 recognized, 3 synced, 1 not found), playlist id/name present, no auth marker. Installed the new debug build over it (`adb install -r`):
 1. Home showed "Reconnect to Spotify"; three injected songs were skipped (`NeedsReconnect`, one log line, nothing searched or recorded, history fingerprint unchanged).
 2. Reconnect → Spotify app consent → `type=code, stateOk=true` → PKCE exchange OK → sync (non-destructive): kept 16, inserted 0.
 3. After: same history fingerprint, same playlist id/name fingerprints, marker `pkce`; client_id-only refresh → HTTP 200.
-4. One test song: "Wonderwall by Oasis" → ADDED `spotify:track:5qqabIl2vWzo9ApSC317sa` ("Wonderwall - Remastered" — Oasis). Remove it from "2026 Now Playing".
+4. One famous test song → ADDED (removed from the test playlist afterwards).
 
 ### "What's new" (Play, ≤ 500 characters)
 EN:
-> Safer Spotify sign-in: the app no longer contains any secret. After updating, tap "Reconnect" once — your history, playlist and settings are kept. Also new: report a wrong song (you see the report before sending), fix a wrong match, and better support for Pixel 6+ after the 2026 Now Playing changes.
+> Safer Spotify sign-in. After updating, tap "Reconnect" once — your history, playlist and settings are kept. Also new: report a wrong song (you see the report before sending), fix a wrong match, and better support for Pixel 6+ after the 2026 Now Playing changes.
 
 ES:
-> Inicio de sesión en Spotify más seguro: la app ya no contiene ningún secreto. Tras actualizar, pulsa «Volver a conectar» una vez; se conservan tu historial, tu lista y tus ajustes. Además: informa de una canción incorrecta (ves el informe antes de enviarlo), corrige una coincidencia errónea y mejor soporte para Pixel 6 y posteriores tras los cambios de Now Playing de 2026.
+> Inicio de sesión en Spotify más seguro. Tras actualizar, pulsa «Volver a conectar» una vez; se conservan tu historial, tu lista y tus ajustes. Además: informa de una canción incorrecta (ves el informe antes de enviarlo), corrige una coincidencia errónea y mejor soporte para Pixel 6 y posteriores tras los cambios de Now Playing de 2026.
 
 ### Manual steps for you
 1. **Spotify dashboard**: nothing new to register. PKCE uses the same client ID and the already registered redirect URI `spotify-sdk://auth`. (Package name + SHA-1 of the Play signing key still need to be registered for the Spotify-app login, as before.)
-2. **Rotating the old client secret**: installed old versions (4.1.0 / 5.0.3 from Play) refresh their tokens with that secret; rotating it logs them out until they update. Recommended: rotate once most users run 5.1.0 (Play Console → Statistics / release dashboard), or immediately if the secret is believed to be abused.
-3. **Git history** still contains the old secret: do not make the repository public before rotating it (or rewrite the history).
+2. **Credential housekeeping** after the release: see the maintainer's private notes.
 
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
@@ -666,7 +665,7 @@ Install the release build **over the 4.1.0 Play build** (same signing key) to te
 
 ## Open questions for you
 1. **Spotify app mode**: is the client id in *Development Mode* or *Extended Quota*? In Dev Mode (owner needs Premium; new apps max 5 users; existing apps grandfathered) the shipped 4.1.0 has been broken since 2026-03-09 (search `limit=50` → HTTP 400). This branch works in both modes. Observed 2026-12-01: search results for this client id include `popularity`, which Development-Mode apps no longer receive, so it does not currently look restricted.
-2. ~~Client secret / PKCE~~: done — PKCE, no secret in the app (see "Spotify login: Authorization Code + PKCE"). Still open: rotating the old secret (it is in git history and in versions 4.1.0 / 5.0.3).
+2. ~~PKCE~~: done — the app contains no client credentials (see "Spotify login: Authorization Code + PKCE"). Remaining credential housekeeping: see the maintainer's private notes.
 3. ~~Duplicate quirk~~: fixed (dedup by Spotify track ID, see "Decided quirk fixes").
 4. **pl / ru / ja separators**: the brief lists them, but the code never had them (old commit 57df6c5 had `pl " - "`, `ru " , "`). These languages go through punctuation stripping, which already turns `Song – Artist`, `Song, Artist`, `Song (Artist)` into `Song Artist`. Want explicit entries anyway?
 5. **Search window**: 50 results per query (5 requests) vs. the original 200. Raise it at the cost of more requests per song?

@@ -67,7 +67,7 @@ class SettingsMigrationTest {
         assertEquals("My Pixel Finds", s.playlistName)
         assertEquals(PlaylistInfo("pl1", "My Pixel Finds", "owner1", 42), s.playlist)
         assertEquals("Song by Artist", s.lastSong)
-        // PKCE migration: these tokens come from the old flow (client secret) -> one reconnect, nothing else lost.
+        // PKCE migration: these tokens come from the old confidential flow -> one reconnect, nothing else lost.
         assertNull(s.authMethod)
         assertTrue(s.needsReconnect)
         // The migration consumed the legacy file.

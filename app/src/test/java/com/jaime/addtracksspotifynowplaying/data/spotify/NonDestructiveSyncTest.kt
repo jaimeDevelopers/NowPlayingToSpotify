@@ -99,7 +99,7 @@ class NonDestructiveSyncTest {
         recognized("Song (Radio Edit) by Artist", "Bohemian Rhapsody by: Queen", "boh", addedByApp = false)
         recognized("Unknown by Nobody", RecognitionFlow.SEARCH_FAILED, null, addedByApp = false)
         val before = songs.rows.toList()
-        playlist = listOf(Triple("boh", "Bohemian Rhapsody", "Queen"), Triple("riv", "The River", "Bruce Springsteen"))
+        playlist = listOf(Triple("boh", "Bohemian Rhapsody", "Queen"), Triple("hot", "Hotel California", "Eagles"))
 
         val result = synced()
 
@@ -107,7 +107,7 @@ class NonDestructiveSyncTest {
         assertEquals(before.map { it.copy(inPlaylist = if (it.spotifyTrackId != null) true else null) }, songs.rows.take(3))
         // The unknown playlist track is added as "Not detected"; nothing is added for "boh".
         val added = songs.rows.drop(3).single()
-        assertEquals(listOf(RecognitionFlow.NOT_DETECTED, "The River by: Bruce Springsteen", "riv", false, true),
+        assertEquals(listOf(RecognitionFlow.NOT_DETECTED, "Hotel California by: Eagles", "hot", false, true),
             listOf(added.nowPlayingSong, added.streamingName, added.spotifyTrackId, added.addedByApp, added.inPlaylist))
         assertEquals(1, result.merge?.inserted)
         assertEquals(2, result.tracksLoaded)

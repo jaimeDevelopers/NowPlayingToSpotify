@@ -5,7 +5,7 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /**
- * PKCE (RFC 7636) for the Spotify Authorization Code flow without a client secret.
+ * PKCE (RFC 7636) for the Spotify Authorization Code flow (no client credentials in the app).
  *
  * Spotify: the verifier is "a high-entropy cryptographic random string with a length between 43 and
  * 128 characters ... letters, digits, underscores, periods, hyphens, or tildes"; the challenge is the

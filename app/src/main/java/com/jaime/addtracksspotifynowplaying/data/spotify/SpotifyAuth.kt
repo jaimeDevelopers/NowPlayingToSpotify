@@ -11,11 +11,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Token exchange/refresh against accounts.spotify.com with Authorization Code + PKCE: NO client
- * secret is sent or contained in the app (developer.spotify.com/documentation/web-api/tutorials/
+ * Token exchange/refresh against accounts.spotify.com with Authorization Code + PKCE: no client
+ * credentials are sent or contained in the app (developer.spotify.com/documentation/web-api/tutorials/
  * code-pkce-flow and .../refreshing-tokens).
  *
- * Sessions from the old flow (refreshed with the client secret) cannot be refreshed this way —
+ * Sessions from the old confidential flow cannot be refreshed this way —
  * verified on a Pixel 3: HTTP 400 invalid_request — so they are signed out and the user reconnects
  * once ([com.jaime.addtracksspotifynowplaying.data.settings.Settings.needsReconnect]).
  */
@@ -53,7 +53,7 @@ class SpotifyAuth(
         if (current != null && current != staleToken) return@withLock current
         if (tokens.authMethod() != AUTH_PKCE) {
             if (tokens.accessToken() != null || tokens.refreshToken() != null) {
-                Log.i(TAG, "Session from the old login flow: cannot be refreshed without the secret; reconnect needed")
+                Log.i(TAG, "Session from the old login flow: cannot be refreshed with PKCE; reconnect needed")
                 tokens.signOutSession()
             }
             return@withLock null
