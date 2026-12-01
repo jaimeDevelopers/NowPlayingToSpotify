@@ -216,6 +216,13 @@ fun SettingsScreen(
                 summary = stringResource(R.string.row_report_wrong_summary),
                 onClick = onReportWrongSong,
             )
+            // Secondary: the public spreadsheet some users already know.
+            SettingsRow(
+                icon = Icons.AutoMirrored.Filled.List,
+                title = stringResource(R.string.row_report_sheet_title),
+                summary = stringResource(R.string.row_report_sheet_summary),
+                onClick = { context.openUrl(Links.REPORT_SONGS) },
+            )
             SettingsRow(
                 icon = Icons.Outlined.Build,
                 title = stringResource(R.string.row_diagnostics_title),

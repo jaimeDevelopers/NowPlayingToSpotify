@@ -111,14 +111,16 @@
     <string name="row_how_title">How it works and FAQ</string>
     <string name="row_how_summary">Common problems with login and detection</string>
     <string name="row_report_title">Report a song that failed</string>
+    <string name="row_report_sheet_title">Shared report spreadsheet</string>
+    <string name="row_report_sheet_summary">Public Google Sheet, opens in your browser</string>
     <string name="row_diagnostics_title">Diagnostics</string>
     <string name="row_diagnostics_summary">Copy a status summary for bug reports (no personal data)</string>
 
     <string name="section_about">About and support</string>
     <string name="row_version_title">Version</string>
     <string name="row_privacy_title">Privacy</string>
-    <string name="row_privacy_summary">No data is collected</string>
-    <string name="privacy_text">This app collects no data and has no analytics, trackers or ads. It reads only the Now Playing notification on your phone and talks only to Spotify to search songs and update your playlist. Login happens in the Spotify app or Spotify\'s website; the app never sees your password.</string>
+    <string name="row_privacy_summary">No data is collected. Reports are only sent if you send them yourself.</string>
+    <string name="privacy_text">This app collects no data and has no analytics, trackers or ads. It reads only the Now Playing notification on your phone and talks only to Spotify to search songs and update your playlist. Login happens in the Spotify app or Spotify\'s website; the app never sees your password. If you report a wrong song, you see the whole report first and it is sent only by your own email app, when you send it.</string>
     <string name="row_source_title">Source code</string>
     <string name="row_source_summary">See how it works on GitHub</string>
     <string name="row_email_title">Send an email</string>

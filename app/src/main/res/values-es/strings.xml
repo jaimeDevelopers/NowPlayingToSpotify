@@ -109,14 +109,16 @@
     <string name="row_how_title">Cómo funciona y preguntas frecuentes</string>
     <string name="row_how_summary">Problemas habituales con el inicio de sesión y la detección</string>
     <string name="row_report_title">Informar de una canción fallida</string>
+    <string name="row_report_sheet_title">Hoja de informes compartida</string>
+    <string name="row_report_sheet_summary">Hoja pública de Google, se abre en el navegador</string>
     <string name="row_diagnostics_title">Diagnóstico</string>
     <string name="row_diagnostics_summary">Copia un resumen del estado para informar de errores (sin datos personales)</string>
 
     <string name="section_about">Acerca de y soporte</string>
     <string name="row_version_title">Versión</string>
     <string name="row_privacy_title">Privacidad</string>
-    <string name="row_privacy_summary">No se recoge ningún dato</string>
-    <string name="privacy_text">Esta app no recoge datos ni tiene analíticas, rastreadores ni anuncios. Solo lee la notificación de Now Playing de tu teléfono y solo habla con Spotify para buscar canciones y actualizar tu lista. El inicio de sesión ocurre en la app o la web de Spotify; la app nunca ve tu contraseña.</string>
+    <string name="row_privacy_summary">No se recoge ningún dato. Los informes solo se envían si los envías tú.</string>
+    <string name="privacy_text">Esta app no recoge datos ni tiene analíticas, rastreadores ni anuncios. Solo lee la notificación de Now Playing de tu teléfono y solo habla con Spotify para buscar canciones y actualizar tu lista. El inicio de sesión ocurre en la app o la web de Spotify; la app nunca ve tu contraseña. Si informas de una canción incorrecta, ves el informe completo antes y solo se envía desde tu propia app de correo, cuando tú lo envías.</string>
     <string name="row_source_title">Código fuente</string>
     <string name="row_source_summary">Mira cómo funciona en GitHub</string>
     <string name="row_email_title">Enviar un correo</string>
