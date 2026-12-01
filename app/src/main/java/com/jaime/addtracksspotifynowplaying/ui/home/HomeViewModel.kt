@@ -8,7 +8,11 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.jaime.addtracksspotifynowplaying.AppContainer
 import com.jaime.addtracksspotifynowplaying.data.db.Song
+import com.jaime.addtracksspotifynowplaying.data.settings.Settings
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
@@ -18,6 +22,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }.flow.cachedIn(viewModelScope)
 
     fun song(id: Int): Flow<Song?> = container.songs.observe(id)
+
+    val settings: StateFlow<Settings?> = container.settings.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun dismissBatteryHint() {
+        viewModelScope.launch { container.settings.dismissBatteryHint() }
+    }
 
     /** Original FAB: requires Spotify + listener, then re-syncs the playlist into the history. */
     fun refresh(listenerEnabled: Boolean) {

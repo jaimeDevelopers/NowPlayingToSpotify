@@ -2,6 +2,7 @@ package com.jaime.addtracksspotifynowplaying
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.jaime.addtracksspotifynowplaying.NowPlayingProcessor.Result
+import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow.Outcome
 import com.jaime.addtracksspotifynowplaying.data.settings.AppSettings
 import com.jaime.addtracksspotifynowplaying.data.spotify.FakeSongStore
@@ -22,6 +23,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.util.concurrent.TimeUnit
 
+private const val MUSIC = NotificationFilter.MUSIC_CHANNEL_ID
+
 /** The pipeline shared by the listener and the debug hook: filter -> debounce -> parse -> recognize. */
 class NowPlayingProcessorTest {
 
@@ -31,17 +34,18 @@ class NowPlayingProcessorTest {
     private lateinit var server: MockWebServer
     private lateinit var scope: CoroutineScope
     private lateinit var processor: NowPlayingProcessor
+    private lateinit var settings: AppSettings
 
     @Before
     fun setUp() = runBlocking {
         server = MockWebServer().apply { start() }
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val settings = AppSettings(
+        settings = AppSettings(
             PreferenceDataStoreFactory.create(scope = scope) { tmp.root.resolve("s.preferences_pb") },
         )
         settings.saveTokens("token", null)
         val network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
-        processor = NowPlayingProcessor(settings, SpotifyRepository(network.api, settings, FakeSongStore()))
+        processor = NowPlayingProcessor(settings, SpotifyRepository(network.api, settings, FakeSongStore()), clock = { 1234L })
     }
 
     @After
@@ -50,13 +54,30 @@ class NowPlayingProcessorTest {
         server.close()
     }
 
+    @Test
+    fun liveCaptionAndDownloadNotificationsAreNotSongs() = runBlocking {
+        assertEquals(Result.Ignored, processor.onNotification("com.google.android.as", "Captions", "Live Caption", "en"))
+        assertEquals(
+            Result.Ignored,
+            processor.onNotification("com.google.android.as", "aiai_superpacks_channel_id", "Downloading", "en"),
+        )
+        assertEquals(0, server.requestCount)
+        assertEquals(null, settings.current().nowPlayingSeenAt)
+    }
+
+    @Test
+    fun nowPlayingNotificationIsRecordedAsSeenEvenWithoutTitle() = runBlocking {
+        assertEquals(Result.Ignored, processor.onNotification("com.google.intelligence.sense", MUSIC, null, "en"))
+        assertEquals(1234L, settings.current().nowPlayingSeenAt)
+    }
+
     private fun emptySearch() = MockResponse.Builder()
         .addHeader("Content-Type", "application/json").body("""{"tracks":{"total":0,"items":[]}}""").build()
 
     @Test
     fun otherPackagesAndMissingTitlesAreIgnored() = runBlocking {
-        assertEquals(Result.Ignored, processor.onNotification("com.spotify.music", "Song by Artist", "en", 36))
-        assertEquals(Result.Ignored, processor.onNotification("com.google.android.as", null, "en", 36))
+        assertEquals(Result.Ignored, processor.onNotification("com.spotify.music", MUSIC, "Song by Artist", "en"))
+        assertEquals(Result.Ignored, processor.onNotification("com.google.android.as", MUSIC, null, "en"))
         assertEquals(0, server.requestCount)
     }
 
@@ -65,19 +86,19 @@ class NowPlayingProcessorTest {
         repeat(4) { server.enqueue(emptySearch()) }
         assertEquals(
             Result.Processed(Outcome.NOT_FOUND),
-            processor.onNotification("com.google.android.as", "Despacito de Luis Fonsi", "es", 36),
+            processor.onNotification("com.google.android.as", MUSIC, "Despacito de Luis Fonsi", "es"),
         )
         assertEquals("Despacito Luis Fonsi", server.takeRequest(1, TimeUnit.SECONDS)?.url?.queryParameter("q"))
 
         val before = server.requestCount
-        assertEquals(Result.Debounced, processor.onNotification("com.google.android.as", "despacito DE luis fonsi", "es", 36))
+        assertEquals(Result.Debounced, processor.onNotification("com.google.android.as", MUSIC, "despacito DE luis fonsi", "es"))
         assertEquals(before, server.requestCount)
     }
 
     @Test
     fun processBypassesTheDebounceButNotTheHistoryDedup() = runBlocking {
         repeat(4) { server.enqueue(emptySearch()) }
-        processor.onNotification("com.google.android.as", "Song by Artist", "en", 36)
+        processor.onNotification("com.google.android.as", MUSIC, "Song by Artist", "en")
         val before = server.requestCount
         assertEquals(Result.Processed(Outcome.ALREADY_PROCESSED), processor.process("Song by Artist", "en"))
         assertEquals(before, server.requestCount)

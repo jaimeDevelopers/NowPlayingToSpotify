@@ -26,6 +26,8 @@ class SongRepository(private val dao: SongDao) : SongStore {
 
     override suspend fun insertAll(songs: List<Song>) = dao.insertAll(songs)
 
+    suspend fun deleteByNowPlaying(nowPlaying: String) = dao.deleteByNowPlaying(nowPlaying)
+
     fun pagingSource() = dao.pagingSource()
 
     fun observe(id: Int) = dao.observe(id)

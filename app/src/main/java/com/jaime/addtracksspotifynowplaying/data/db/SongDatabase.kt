@@ -39,6 +39,9 @@ interface SongDao {
     @Query("DELETE FROM Song_table")
     suspend fun deleteAll()
 
+    @Query("DELETE FROM Song_table WHERE nowPlayingSong = :nowPlayingSong")
+    suspend fun deleteByNowPlaying(nowPlayingSong: String)
+
     @Query("UPDATE Song_table SET nowPlayingSong=:nowPlayingSong, infoSearch=:infoSearch WHERE streamingSong=:streamingSong")
     suspend fun updateSong(nowPlayingSong: String, streamingSong: String?, infoSearch: String?)
 

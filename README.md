@@ -5,7 +5,7 @@ Add to a playlist using the Google Pixel's 'Now Playing' ambient feature. When y
 
 
 # Building
-Requirements: Android Studio (JDK 17+), Android SDK platform 37.1.
+Requirements: Android Studio (JDK 17+), Android SDK platform 37.1. The app runs on Android 8.0+ (minSdk 26); songs are only detected on Pixel phones with Now Playing.
 
 The Spotify client secret is not in the repository. Add it to `local.properties` (git-ignored):
 

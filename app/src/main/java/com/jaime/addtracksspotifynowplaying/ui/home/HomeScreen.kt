@@ -1,23 +1,30 @@
 package com.jaime.addtracksspotifynowplaying.ui.home
 
+import android.content.Intent
+import android.provider.Settings
+import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,33 +34,57 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import androidx.window.layout.FoldingFeature
 import com.jaime.addtracksspotifynowplaying.R
 import com.jaime.addtracksspotifynowplaying.data.db.Song
-import com.jaime.addtracksspotifynowplaying.ui.isNotificationListenerEnabled
+import com.jaime.addtracksspotifynowplaying.ui.DeviceStatus
+import com.jaime.addtracksspotifynowplaying.ui.ManualInstructionsDialog
+import com.jaime.addtracksspotifynowplaying.ui.NoticeCard
+import com.jaime.addtracksspotifynowplaying.ui.ScrollableTextDialog
+import com.jaime.addtracksspotifynowplaying.ui.isTabletop
+import com.jaime.addtracksspotifynowplaying.ui.openBatterySettings
+import com.jaime.addtracksspotifynowplaying.ui.rememberDeviceStatus
+import com.jaime.addtracksspotifynowplaying.ui.startActivitySafely
 import com.jaime.addtracksspotifynowplaying.ui.toast
 
+/** A pane needs at least this much room next to/above a hinge, otherwise use the plain layout. */
+private val MinPaneSize = 120.dp
+
 /**
- * Song history. On wide windows (unfolded foldables, tablets, landscape) it becomes a list-detail
- * layout; on compact windows tapping a song opens the detail screen.
+ * Song history.
+ * - Compact windows: list only; tapping a song opens the detail screen.
+ * - Wide windows (>= 600dp: tablets, unfolded foldables, landscape): list + detail side by side.
+ * - Foldables: panes are split at the hinge (book posture) or above/below it (tabletop).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     twoPane: Boolean,
+    fold: FoldingFeature?,
     selectedSongId: Int?,
     showSetupDialog: Boolean,
     onSetupDialogDismissed: () -> Unit,
@@ -62,30 +93,47 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val songs = viewModel.songs.collectAsLazyPagingItems()
+    val status = rememberDeviceStatus()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var manualText by rememberSaveable { mutableStateOf<Int?>(null) }
 
     if (showSetupDialog) {
-        AlertDialog(
-            onDismissRequest = onSetupDialogDismissed,
-            title = { Text(stringResource(R.string.open_settings_title)) },
-            text = { Text(stringResource(R.string.open_settings_message)) },
+        val rememberSetup = stringResource(R.string.remember_setup)
+        ScrollableTextDialog(
+            title = stringResource(R.string.open_settings_title),
+            text = stringResource(R.string.open_settings_message),
+            onDismiss = onSetupDialogDismissed,
             confirmButton = {
                 TextButton(onClick = { onSetupDialogDismissed(); onOpenSettings() }) {
                     Text(stringResource(R.string.open_settings_positive))
                 }
             },
             dismissButton = {
-                val remember = stringResource(R.string.remember_setup)
-                TextButton(onClick = { onSetupDialogDismissed(); context.toast(remember) }) {
+                TextButton(onClick = { onSetupDialogDismissed(); context.toast(rememberSetup) }) {
                     Text(stringResource(R.string.no))
                 }
             },
+        )
+    }
+    manualText?.let { ManualInstructionsDialog(stringResource(it)) { manualText = null } }
+
+    val notices: LazyListScope.() -> Unit = {
+        statusNotices(
+            status = status,
+            nowPlayingSeen = settings?.nowPlayingSeenAt != null,
+            batteryHintDismissed = settings?.batteryHintDismissed ?: true,
+            onOpenSettings = {
+                if (!context.startActivitySafely(Intent(Settings.ACTION_SETTINGS))) manualText = R.string.manual_settings
+            },
+            onOpenBattery = { if (!context.openBatterySettings()) manualText = R.string.manual_battery },
+            onDismissBattery = viewModel::dismissBatteryHint,
         )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
+                title = { Text(stringResource(R.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
@@ -94,46 +142,142 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { viewModel.refresh(context.isNotificationListenerEnabled()) }) {
+            FloatingActionButton(onClick = { viewModel.refresh(status.listenerEnabled) }) {
                 Icon(painterResource(R.drawable.ic_baseline_refresh_24), contentDescription = stringResource(R.string.refresh))
             }
         },
     ) { padding ->
-        Row(Modifier.fillMaxSize().padding(padding)) {
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                if (songs.itemCount == 0) {
-                    Text(
-                        stringResource(R.string.empty_history),
-                        modifier = Modifier.align(Alignment.Center).padding(32.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-                LazyColumn(
-                    contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(songs.itemCount, key = songs.itemKey { it.id }) { index ->
-                        val song = songs[index]
-                        SongCard(song, selected = twoPane && song?.id == selectedSongId) { song?.let { onSongClick(it.id) } }
-                    }
-                }
+        var origin by remember { mutableStateOf(Offset.Zero) }
+        val density = LocalDensity.current
+        val list = @Composable { modifier: Modifier ->
+            SongList(songs, notices, twoPane, selectedSongId, onSongClick, modifier)
+        }
+        val detail = @Composable { modifier: Modifier -> DetailPane(viewModel, selectedSongId, modifier) }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .onGloballyPositioned { origin = it.positionInWindow() },
+        ) {
+            val tabletopTop: Dp? = fold?.takeIf { it.isTabletop }
+                ?.let { with(density) { (it.bounds.top - origin.y).toDp() } }
+                ?.takeIf { it >= MinPaneSize }
+            val bookLeft: Dp? = fold?.takeIf { it.orientation == FoldingFeature.Orientation.VERTICAL }
+                ?.let { with(density) { (it.bounds.left - origin.x).toDp() } }
+                ?.takeIf { it >= MinPaneSize }
+
+            val mode = when {
+                twoPane && fold != null && tabletopTop != null -> "tabletop"
+                fold != null && bookLeft != null -> "book"
+                twoPane -> "two-pane"
+                else -> "single"
             }
-            if (twoPane) {
-                VerticalDivider()
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    if (selectedSongId == null) {
-                        Text(
-                            stringResource(R.string.select_song),
-                            modifier = Modifier.align(Alignment.Center),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    } else {
-                        val song by remember(selectedSongId) { viewModel.song(selectedSongId) }
-                            .collectAsStateWithLifecycle(initialValue = null)
-                        song?.let { SongDetailContent(it) }
-                    }
+            LaunchedEffect(mode) { Log.d("HomeLayout", "layout=$mode fold=${fold?.let { "${it.state} ${it.orientation}" }}") }
+            when {
+                // Tabletop: list above the hinge, details below it.
+                twoPane && fold != null && tabletopTop != null -> Column(Modifier.fillMaxSize()) {
+                    list(Modifier.fillMaxWidth().height(tabletopTop))
+                    Spacer(Modifier.height(with(density) { fold.bounds.height().toDp() }))
+                    HorizontalDivider()
+                    detail(Modifier.fillMaxWidth().weight(1f))
                 }
+                // Book posture / separating hinge: never draw across it.
+                fold != null && bookLeft != null -> Row(Modifier.fillMaxSize()) {
+                    list(Modifier.width(bookLeft).fillMaxHeight())
+                    Spacer(Modifier.width(with(density) { fold.bounds.width().toDp() }))
+                    detail(Modifier.weight(1f).fillMaxHeight())
+                }
+                twoPane -> Row(Modifier.fillMaxSize()) {
+                    list(Modifier.weight(1f).fillMaxHeight())
+                    VerticalDivider()
+                    detail(Modifier.weight(1f).fillMaxHeight())
+                }
+                else -> list(Modifier.fillMaxSize())
             }
+        }
+    }
+}
+
+private fun LazyListScope.statusNotices(
+    status: DeviceStatus,
+    nowPlayingSeen: Boolean,
+    batteryHintDismissed: Boolean,
+    onOpenSettings: () -> Unit,
+    onOpenBattery: () -> Unit,
+    onDismissBattery: () -> Unit,
+) {
+    when {
+        !status.nowPlayingLikely && !nowPlayingSeen -> item(key = "no_now_playing") {
+            NoticeCard(
+                title = stringResource(R.string.status_no_now_playing_title),
+                body = stringResource(R.string.status_no_now_playing_body),
+            )
+        }
+        status.listenerEnabled && !nowPlayingSeen -> item(key = "waiting") {
+            NoticeCard(
+                title = stringResource(R.string.status_waiting_title),
+                body = stringResource(R.string.status_waiting_body),
+            ) { TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.status_waiting_action)) } }
+        }
+    }
+    if (status.listenerEnabled && !status.ignoringBatteryOptimizations && !batteryHintDismissed) {
+        item(key = "battery") {
+            NoticeCard(
+                title = stringResource(R.string.status_battery_title),
+                body = stringResource(R.string.status_battery_body),
+            ) {
+                TextButton(onClick = onOpenBattery) { Text(stringResource(R.string.status_battery_action)) }
+                TextButton(onClick = onDismissBattery) { Text(stringResource(R.string.dismiss)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongList(
+    songs: LazyPagingItems<Song>,
+    notices: LazyListScope.() -> Unit,
+    twoPane: Boolean,
+    selectedSongId: Int?,
+    onSongClick: (Int) -> Unit,
+    modifier: Modifier,
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(8.dp, 8.dp, 8.dp, 88.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        notices()
+        if (songs.itemCount == 0 && songs.loadState.refresh is LoadState.NotLoading) {
+            item(key = "empty") {
+                Text(
+                    stringResource(R.string.empty_history),
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
+        items(songs.itemCount, key = songs.itemKey { it.id }) { index ->
+            val song = songs[index]
+            SongCard(song, selected = twoPane && song?.id == selectedSongId) { song?.let { onSongClick(it.id) } }
+        }
+    }
+}
+
+@Composable
+private fun DetailPane(viewModel: HomeViewModel, selectedSongId: Int?, modifier: Modifier) {
+    Box(modifier) {
+        if (selectedSongId == null) {
+            Text(
+                stringResource(R.string.select_song),
+                modifier = Modifier.align(Alignment.Center).padding(16.dp),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        } else {
+            val song by remember(selectedSongId) { viewModel.song(selectedSongId) }
+                .collectAsStateWithLifecycle(initialValue = null)
+            song?.let { SongDetailContent(it) }
         }
     }
 }
@@ -150,13 +294,13 @@ private fun SongCard(song: Song?, selected: Boolean, onClick: () -> Unit) {
             Text(
                 song?.nowPlayingSong ?: "No song",
                 style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 song?.streamingName.orEmpty(),
                 style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -181,6 +325,6 @@ fun SongDetailContent(song: Song, modifier: Modifier = Modifier) {
 private fun DetailField(label: String, value: String?) {
     Column(Modifier.padding(bottom = 8.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value.orEmpty(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Normal)
+        Text(value.orEmpty(), style = MaterialTheme.typography.bodyLarge)
     }
 }

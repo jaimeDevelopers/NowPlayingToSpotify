@@ -14,6 +14,24 @@
     <string name="no">No</string>
     <string name="remember_setup">Remmenber, connect to spotify and enable the notificacion listener (go settings)</string>
 
+    <!-- Setup status (Home) -->
+    <string name="status_no_now_playing_title">This phone doesn\'t seem to have Now Playing</string>
+    <string name="status_no_now_playing_body">This app adds the songs recognized by Pixel\'s Now Playing feature (Pixel 2 and newer). Without it no songs can be detected. If this is a Pixel with Now Playing turned on, this message disappears after the first recognized song.</string>
+    <string name="status_waiting_title">Waiting for Now Playing</string>
+    <string name="status_waiting_body">No Now Playing notification has arrived yet. Make sure Now Playing is turned on and allowed to show notifications: open Settings and search for \"Now Playing\".</string>
+    <string name="status_waiting_action">Open settings</string>
+    <string name="status_battery_title">Optional: battery usage</string>
+    <string name="status_battery_body">If songs are missed while the screen is off, your phone may be stopping the app in the background. Allowing unrestricted battery use can help.</string>
+    <string name="status_battery_action">Battery settings</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="ok">OK</string>
+
+    <!-- Manual instructions (last resort when a settings screen cannot be opened) -->
+    <string name="manual_title">Open it manually</string>
+    <string name="manual_listener">Open Settings → Apps → Special app access → Notification access and turn on Now Playing to Spotify. On some phones it is under Notifications → Notification access, or search Settings for \"notification access\".</string>
+    <string name="manual_battery">Open Settings → Apps → Now Playing to Spotify → Battery and choose Unrestricted (names vary by manufacturer; on some phones it is under Battery → Background usage limits).</string>
+    <string name="manual_settings">Open the Settings app and search for \"Now Playing\".</string>
+
     <!-- Song details -->
     <string name="detail_recognized">Song recognize by Google:</string>
     <string name="detail_added">Song added:</string>
@@ -43,6 +61,8 @@
     <string name="permission_not_granted">Permission is not GRANTED</string>
     <string name="permission_granted">Permission already GRANTED</string>
     <string name="enable_music_service">Enable a music service</string>
+    <string name="settings_restricted_title">Switch greyed out?</string>
+    <string name="settings_restricted_summary">Android 13 and newer block this for apps installed outside an app store. Open App info, tap ⋮ and choose \"Allow restricted settings\", then try again.</string>
 
     <!-- Spotify -->
     <string name="spotify_instructions">1º Click on Connect\n2º Set a playlist name\n3º Click on synchronize\n\n*A playlist with less than 10,000 songs\n*In order to save data, If you delete the playlist or songs on spotify this app did not know, click in synchronize to reset</string>

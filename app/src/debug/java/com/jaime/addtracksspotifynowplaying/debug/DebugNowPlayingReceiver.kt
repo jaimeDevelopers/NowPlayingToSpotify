@@ -16,7 +16,7 @@ import java.util.Locale
  * ```
  * adb shell am broadcast -a com.jaime.addtracksspotifynowplaying.debug.INJECT \
  *   -n com.jaime.addtracksspotifynowplaying/.debug.DebugNowPlayingReceiver \
- *   --es title "Song by Artist" [--es lang en] [--es pkg com.google.android.as] [--es mode notify]
+ *   --es title "Song by Artist" [--es lang en] [--es pkg com.google.android.as] [--es channel <id>] [--es mode notify]
  * ```
  * Modes:
  * - `notify` (default): exactly what a posted notification does (filter, debounce, parse, recognize).
@@ -32,6 +32,7 @@ class DebugNowPlayingReceiver : BroadcastReceiver() {
         val lang = intent.getStringExtra("lang") ?: Locale.getDefault().language
         val pkg = intent.getStringExtra("pkg") ?: NotificationFilter.NOW_PLAYING_PACKAGE_30
         val mode = intent.getStringExtra("mode") ?: "notify"
+        val channel = intent.getStringExtra("channel") ?: NotificationFilter.MUSIC_CHANNEL_ID
         val container = context.appContainer
         val pending = goAsync()
         container.appScope.launch {
@@ -39,7 +40,7 @@ class DebugNowPlayingReceiver : BroadcastReceiver() {
                 val result = when (mode) {
                     "process" -> container.processor.process(title.orEmpty(), lang)
                     "preview" -> {
-                        if (!NotificationFilter.isNowPlaying(pkg, android.os.Build.VERSION.SDK_INT) || title == null) {
+                        if (!NotificationFilter.isNowPlayingSong(pkg, channel) || title == null) {
                             "Ignored"
                         } else {
                             val separator = TitleParser.separatorFor(lang)
@@ -48,7 +49,7 @@ class DebugNowPlayingReceiver : BroadcastReceiver() {
                                 preview.report
                         }
                     }
-                    else -> container.processor.onNotification(pkg, title, lang)
+                    else -> container.processor.onNotification(pkg, channel, title, lang)
                 }
                 Log.i(TAG, "mode=$mode lang=$lang title=\"$title\" -> $result")
             } catch (e: Exception) {

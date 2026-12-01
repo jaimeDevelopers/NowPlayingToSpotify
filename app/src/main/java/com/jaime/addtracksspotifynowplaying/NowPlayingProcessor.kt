@@ -1,6 +1,5 @@
 package com.jaime.addtracksspotifynowplaying
 
-import android.os.Build
 import android.util.Log
 import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
@@ -18,6 +17,7 @@ import java.util.Locale
 class NowPlayingProcessor(
     private val settings: AppSettings,
     private val spotify: SpotifyRepository,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     sealed interface Result {
         /** Not a Now Playing notification, or no title. */
@@ -33,11 +33,17 @@ class NowPlayingProcessor(
 
     suspend fun onNotification(
         packageName: String?,
+        channelId: String?,
         title: String?,
         language: String = Locale.getDefault().language,
-        sdkInt: Int = Build.VERSION.SDK_INT,
     ): Result {
-        if (!NotificationFilter.isNowPlaying(packageName, sdkInt) || title == null) return Result.Ignored
+        if (!NotificationFilter.isNowPlayingSong(packageName, channelId)) {
+            if (NotificationFilter.isNowPlayingPackage(packageName)) Log.d(TAG, "Ignoring channel $channelId")
+            return Result.Ignored
+        }
+        // Proves Now Playing works on this device (drives the setup hints), even for repeats.
+        settings.markNowPlayingSeen(clock())
+        if (title == null) return Result.Ignored
         return mutex.withLock {
             if (!settings.markIfNewSong(title, NotificationFilter::isNewSong)) {
                 Result.Debounced

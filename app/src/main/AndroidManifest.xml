@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!--
         Package visibility: the Spotify auth library merges its own <queries> for the Spotify app
-        (com.spotify.music*) and Custom Tabs, so nothing extra is declared here.
+        (com.spotify.music*) and Custom Tabs. The two Now Playing providers are declared so the app
+        can tell users when their phone has no Now Playing.
     -->
+    <queries>
+        <package android:name="com.google.android.as" />
+        <package android:name="com.google.intelligence.sense" />
+    </queries>
 
     <application
         android:name=".NowPlayingApp"
@@ -15,8 +21,10 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
+        android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme"
+        tools:targetApi="33">
 
         <!-- No screenOrientation lock: ignored on large screens at targetSdk 37, and it would
              letterbox the app on foldables. The UI is adaptive instead. -->

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -63,6 +64,7 @@ fun NowPlayingUi() {
     // Original: the setup dialog is shown at launch while the listener is not enabled.
     var setupDialogDismissed by rememberSaveable { mutableStateOf(false) }
     val listenerEnabled = remember { context.isNotificationListenerEnabled() }
+    val fold = rememberFoldingFeature()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPane = maxWidth >= TwoPaneMinWidth
@@ -84,6 +86,7 @@ fun NowPlayingUi() {
             else -> HomeScreen(
                 viewModel = homeViewModel,
                 twoPane = twoPane,
+                fold = fold,
                 selectedSongId = selectedSongId,
                 showSetupDialog = !setupDialogDismissed && !listenerEnabled,
                 onSetupDialogDismissed = { setupDialogDismissed = true },
@@ -104,7 +107,7 @@ private fun SecondaryScreen(title: Int, onBack: () -> Unit, content: @Composable
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(title)) },
+                title = { Text(stringResource(title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_baseline_arrow_back_24), contentDescription = stringResource(R.string.back))

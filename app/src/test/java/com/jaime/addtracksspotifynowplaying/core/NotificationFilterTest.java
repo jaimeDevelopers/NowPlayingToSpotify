@@ -10,21 +10,37 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+/**
+ * Intentional change vs. the original (documented in MIGRATION_NOTES.md): both Now Playing packages
+ * are accepted on every API level, and only the ambient-music channel counts as a song.
+ */
 public class NotificationFilterTest {
 
+    private static final String MUSIC = NotificationFilter.MUSIC_CHANNEL_ID;
+
     @Test
-    public void packageDependsOnSdk() {
-        assertEquals("com.google.android.as", NotificationFilter.nowPlayingPackage(30));
-        assertEquals("com.google.android.as", NotificationFilter.nowPlayingPackage(37));
-        assertEquals("com.google.intelligence.sense", NotificationFilter.nowPlayingPackage(29));
+    public void bothNowPlayingPackagesAreAcceptedCaseInsensitively() {
+        assertTrue(NotificationFilter.isNowPlayingSong("com.google.android.as", MUSIC));
+        assertTrue(NotificationFilter.isNowPlayingSong("com.google.intelligence.sense", MUSIC));
+        assertTrue(NotificationFilter.isNowPlayingSong("COM.GOOGLE.ANDROID.AS", MUSIC));
     }
 
     @Test
-    public void onlyNowPlayingNotificationsPass() {
-        assertTrue(NotificationFilter.isNowPlaying("com.google.android.as", 36));
-        assertTrue(NotificationFilter.isNowPlaying("COM.GOOGLE.ANDROID.AS", 36));
-        assertFalse(NotificationFilter.isNowPlaying("com.spotify.music", 36));
-        assertFalse(NotificationFilter.isNowPlaying(null, 36));
+    public void otherPackagesAreRejected() {
+        assertFalse(NotificationFilter.isNowPlayingSong("com.spotify.music", MUSIC));
+        assertFalse(NotificationFilter.isNowPlayingSong(null, MUSIC));
+    }
+
+    @Test
+    public void nonMusicChannelsOfAndroidSystemIntelligenceAreRejected() {
+        // Channels observed on a Pixel 3 / Android 12 next to the music channel.
+        assertFalse(NotificationFilter.isNowPlayingSong("com.google.android.as", "Captions"));
+        assertFalse(NotificationFilter.isNowPlayingSong("com.google.android.as", "aiai_superpacks_channel_id"));
+    }
+
+    @Test
+    public void notificationWithoutChannelFallsBackToThePackage() {
+        assertTrue(NotificationFilter.isNowPlayingSong("com.google.android.as", null));
     }
 
     @Test

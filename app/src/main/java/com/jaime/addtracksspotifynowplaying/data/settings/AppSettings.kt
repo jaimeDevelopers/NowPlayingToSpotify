@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +39,9 @@ data class Settings(
     val refreshToken: String?,
     val playlist: PlaylistInfo?,
     val lastSong: String?,
+    /** Epoch millis of the last Now Playing music notification seen by the listener; null = never. */
+    val nowPlayingSeenAt: Long?,
+    val batteryHintDismissed: Boolean,
 )
 
 /** Access/refresh token storage used by the HTTP layer. */
@@ -64,6 +68,8 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
                 )
             },
             lastSong = p[Keys.LAST_SONG],
+            nowPlayingSeenAt = p[Keys.NOW_PLAYING_SEEN_AT],
+            batteryHintDismissed = p[Keys.BATTERY_HINT_DISMISSED] ?: false,
         )
     }
 
@@ -97,6 +103,14 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         }
     }
 
+    suspend fun markNowPlayingSeen(atMillis: Long) {
+        store.edit { it[Keys.NOW_PLAYING_SEEN_AT] = atMillis }
+    }
+
+    suspend fun dismissBatteryHint() {
+        store.edit { it[Keys.BATTERY_HINT_DISMISSED] = true }
+    }
+
     /**
      * Atomically checks the debounce and records [title] as the last song.
      * @return true when [title] is new and must be processed.
@@ -123,6 +137,10 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         val PLAYLIST_OWNER = stringPreferencesKey("userPlaylistOwner")
         val PLAYLIST_TRACK_TOTAL = intPreferencesKey("userPlaylistTrackTotal")
         val LAST_SONG = stringPreferencesKey("last_song")
+
+        // New in 5.1 (not present in the legacy prefs).
+        val NOW_PLAYING_SEEN_AT = longPreferencesKey("now_playing_seen_at")
+        val BATTERY_HINT_DISMISSED = booleanPreferencesKey("battery_hint_dismissed")
     }
 
     companion object {

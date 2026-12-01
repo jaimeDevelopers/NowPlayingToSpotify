@@ -3,7 +3,6 @@ package com.jaime.addtracksspotifynowplaying
 import android.app.Notification
 import android.content.ComponentName
 import android.net.ConnectivityManager
-import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -36,11 +35,16 @@ class GetNowPlayingNotifications : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!NotificationFilter.isNowPlaying(sbn.packageName, Build.VERSION.SDK_INT)) return
-        if (!isNetworkAvailable()) return
-        val title = sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
+        // Cheap check on the main thread first: most notifications are not Now Playing.
+        if (!NotificationFilter.isNowPlayingPackage(sbn.packageName)) return
+        val channelId = sbn.notification.channelId
+        val title = sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val online = isNetworkAvailable()
         val processor = appContainer.processor
-        scope.launch { processor.onNotification(sbn.packageName, title) }
+        scope.launch {
+            // Offline: songs are skipped as before, but the notification still proves Now Playing works.
+            processor.onNotification(sbn.packageName, channelId, title.takeIf { online })
+        }
     }
 
     override fun onListenerConnected() {

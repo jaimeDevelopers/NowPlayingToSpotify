@@ -113,7 +113,7 @@ Pre-existing quirks deliberately preserved (tests named `quirk…`):
 | DSL | Groovy | `build.gradle.kts` + `gradle/libs.versions.toml` |
 | compileSdk | 31 | **37.1** (Android 17 minor SDK; required by Compose 1.13) |
 | targetSdk | 31 | **37** (Android 17, stable since 2026-06-16) |
-| minSdk | 30 | 30 (unchanged) |
+| minSdk | 30 | **26** (see "Device & Android-version compatibility") |
 | Java | 1.8 | 17 |
 | versionCode / versionName | 36 / 4.1.0 | **50 / 5.1.0** (must exceed the sideloaded 42 / 5.0.3 and every Play upload) |
 
@@ -197,6 +197,66 @@ Debug-only tooling (never in release; verified the release APK contains no hook 
 | Languages (search strings) | PASS — en/es/de/fr/it/nl/pt separators and pl/ru/ja punctuation path produce exactly the characterized strings (dry-run `preview`) |
 | Release / R8 | PASS — release copy (debug-signed, scratchpad only) installs as update, UI/sync/login handoff work, listener re-binds; `r8Test`: injection, search sequence, debounce and reboot all work under R8 |
 | Crashes | none in any step |
+
+## Device & Android-version compatibility (2026-12-01)
+
+### minSdk 30 → 26
+- Every dependency allows it (manifest merger passes; highest library minSdk is Compose at 24; android-auth 5.0.0 = 21; OkHttp 5 / Retrofit 3 = 21; Room/DataStore lower).
+- 26 rather than 24: Now Playing first shipped on Android 8.0 (Pixel 2), and the music-channel filter relies on notification channels, which exist from API 26.
+- Lint at minSdk 26: **0 NewApi / InlinedApi**. Version-specific APIs are gated: `ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS` (API 30+, else the listener list), restricted-settings hint (API 33+ only), `PackageInfoFlags` (API 33+).
+- Trade-off: devices on Android 8–10 are Pixel 2/3 generations only; their Now Playing package is not verified on hardware (below). Nothing in the app requires newer APIs.
+- No `POST_NOTIFICATIONS` needed (the app posts no notifications; toasts need no permission). Edge-to-edge via `enableEdgeToEdge` on all levels; predictive back enabled for API 33+ (`enableOnBackInvokedCallback`, default from targetSdk 36 on Android 16+).
+
+### Now Playing package per Android version
+| API | Package | Evidence |
+|---|---|---|
+| 31 (Android 12) | `com.google.android.as` | **Verified** on a Pixel 3: owns channel `com.google.intelligence.sense.ambientmusic.MusicNotificationChannel` |
+| 30 | `com.google.android.as` | Original 2020 code (commit ebe055d) only — **not verified** |
+| 26–29 | `com.google.intelligence.sense` (Pixel Ambient Services) | Original code + public listings of Pixel Ambient Services — **not verified** on hardware |
+| 32–37 | assumed `com.google.android.as` | **not verified** (no Pixel with these versions available) |
+
+Because the cut-over is undocumented, **both packages are accepted on every API level**, but only notifications on the ambient-music channel (`*ambientmusic*`). This also fixes a real bug: Android System Intelligence posts other notifications (Live Caption `Captions`, model downloads `aiai_superpacks_channel_id`), which the old filter would have searched and possibly added to the playlist as songs.
+
+### Devices without Now Playing / OEM differences
+- Home shows a friendly notice instead of failing silently:
+  - "This phone doesn't seem to have Now Playing" — when no provider package is installed **or** the phone lacks the `com.google.android.feature.PIXEL_EXPERIENCE` system feature (present on the Pixel 3; absent on emulator images that ship Android System Intelligence *without* Now Playing). Heuristic only: the first real Now Playing notification overrides it. Installation is never blocked.
+  - "Waiting for Now Playing" — access granted but no Now Playing notification received yet, with a button to Settings.
+  - Optional, dismissible battery hint when the app is battery-optimized, with a button to the battery-optimization list (no restricted permission used).
+- Every settings intent goes through `startFirstAvailable` (catches `ActivityNotFoundException` and `SecurityException`): listener detail toggle (API 30+) → listener list → App info → **manual instructions dialog**. Battery: optimization list → App info → manual instructions.
+
+### Layouts
+- Small phones / 200% font / largest display size: all screens scroll, titles ellipsize, dialog text scrolls with its buttons visible, notice buttons wrap.
+- ≥ 600 dp (landscape phones, tablets, unfolded foldables, half-width split screen): list + detail.
+- Foldables via `androidx.window`: book posture splits the panes at the hinge; tabletop puts the list above the hinge and details below; folded = compact layout.
+- Status-bar icons: fixed invisible icons on phones in light mode (the app is always dark; `enableEdgeToEdge` now forces light icons).
+
+### Verification matrix — `MainScreensTest` (Compose UI test, screenshots of every screen) + `SettingsIntentsTest`
+
+| Device | Config | Home | Detail | Settings | Spotify | Settings intents |
+|---|---|---|---|---|---|---|
+| Emulator API 26, Nexus One (320 dp) | default | PASS | PASS | PASS | PASS | PASS (no per-app toggle < 30 → list) |
+| Emulator API 26, 320 dp | font 200% | PASS | PASS | PASS | PASS | – |
+| Emulator API 30, Pixel 4 | default | PASS | PASS | PASS | PASS | PASS |
+| Emulator API 30 | display size largest | PASS | PASS | PASS | PASS | – |
+| Emulator API 30 | split screen (approx. `wm size` 1080x1100) | PASS | PASS | PASS | PASS | – |
+| Emulator API 34, Pixel 7 | default | PASS | PASS | PASS | PASS | PASS |
+| Emulator API 34 | landscape (two-pane) | PASS | PASS | PASS | PASS | – |
+| Emulator API 37, Pixel Fold | unfolded | PASS | PASS | PASS | PASS | PASS |
+| Emulator API 37, Pixel Fold | folded (outer screen) | PASS | PASS | PASS | PASS | – |
+| Emulator API 37, Pixel Fold | book posture (`layout=book`) | PASS | PASS | PASS | PASS | – |
+| Emulator API 37, Pixel Fold | tabletop (`layout=tabletop`) | PASS | PASS | PASS | PASS | – |
+| Emulator API 37, Pixel Tablet | default | PASS | PASS | PASS | PASS | PASS |
+| Emulator API 37, Pixel Tablet | split screen (approx. half width) | PASS | PASS | PASS | PASS | – |
+| **Pixel 3, Android 12 (real)** | default | PASS | PASS | PASS | PASS | PASS |
+| **Pixel 3, Android 12 (real)** | font 200% | PASS | PASS | PASS | PASS | – |
+
+Run them with `adb install -r` + `adb shell am instrument -w -e class com.jaime.addtracksspotifynowplaying.MainScreensTest com.jaime.addtracksspotifynowplaying.test/androidx.test.runner.AndroidJUnitRunner` (optional `-e label`, `-e orientation landscape|portrait`). Avoid `connectedAndroidTest` on a personal phone: it uninstalls the app afterwards.
+
+### NOT verified
+- Real devices other than the Pixel 3: Android 8–10 Pixels, Android 13+ Pixels, Samsung/Xiaomi/other OEM settings apps and battery killers (only the fallback logic and "no handler" path are tested).
+- Now Playing package on API 26–30 and 32–37 (see table).
+- Real split-screen / freeform multi-window (approximated by resizing the display); predictive-back animation (needs gesture input).
+- Restricted-settings flow on a real sideloaded Android 13+ device (text and App-info button only).
 
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
