@@ -190,7 +190,7 @@ Debug-only tooling (never in release; verified the release APK contains no hook 
 | Step | Result |
 |---|---|
 | Notification access (`cmd notification allow_listener`) | PASS — listed in Live notification listeners, `Listener connected` |
-| Spotify login | **BLOCKED** — the Spotify app returns `AUTHENTICATION_SERVICE_UNAVAILABLE` instantly (no consent screen, no credentials asked), on debug and release builds alike. Most likely the debug-cert SHA-1 `3B:F0:FA:99:A7:48:6D:4A:41:19:6B:76:6E:50:FF:D1:B6:EF:59:D2` + package are not registered for the client id in the Spotify dashboard. |
+| Spotify login | **BLOCKED at the time** (later in the day the app was logged in on this phone and a real add worked, see "Real add + duplicate test") — the Spotify app returns `AUTHENTICATION_SERVICE_UNAVAILABLE` instantly (no consent screen, no credentials asked), on debug and release builds alike. Most likely the debug-cert SHA-1 `3B:F0:FA:99:A7:48:6D:4A:41:19:6B:76:6E:50:FF:D1:B6:EF:59:D2` + package are not registered for the client id in the Spotify dashboard. |
 | Song pipeline (injection) | PASS for filter → debounce → parse → search → record → card in UI; identical re-injection `Debounced`; other package `Ignored`. Playlist add NOT verified (needs login). No track was added to any playlist. |
 | Sync | PASS for the guarded path (toast, history kept); reload from Spotify needs login |
 | Reboot | PASS — listener re-bound without opening the app (after first unlock; app is not direct-boot aware, as before), last-song state persisted, injection processed |
@@ -295,6 +295,109 @@ The app is already single-activity; nothing to remove. Navigation was a hand-wri
 - **Settings hub with 6 sections** (Account, Notification access, Playlist, Detection, Help, About & support); simple actions inline, sub-screens only for Detection, Detect, Help/FAQ, Diagnostics. Search not added (≈20 rows).
 - One shared function opens Notification access from every entry point (no Spotify gating).
 
+## Battery measurement — Pixel 3 (2026-12-01)
+
+What happened: the scripted 90-minute run (r8Test build, simulated unplug, 6 rounds of injected searches) did **not** complete as designed:
+- the r8Test install at 06:21 never succeeded (no `Success` line; the installed package stayed the 06:05 **debug** build, `DEBUGGABLE`);
+- the phone **rebooted 7m48s after the stats reset** (`SHUTDOWN` in the battery history), which also cleared the simulated unplug; only round 1 was logged and the collection step never ran.
+
+What the data still contains (batterystats since the 06:22 reset, collected 09:16): a **real** on-battery window from ~06:44 to ~08:59 (battery level fell 78 → 75 %, so it was a real discharge), plus the 8 min before the reboot.
+
+| Our UID (u0a419, debug build) | Value over 2h23m on battery (2h18m screen off) |
+|---|---|
+| CPU time | 5.1 s user + 0.76 s system; ~5 % of it with the screen off (310 of 5,990 time-in-state ticks) |
+| Partial wakelocks held by the app | none (only system-attributed `*launch*` / `*dexopt*`) |
+| Wakeups (Wi-Fi AP wakeups attributed to the app) | 1 |
+| Jobs / alarms / syncs | none |
+| Network | Wi-Fi 22.6 KB received, 5.9 KB sent (66 / 51 packets); no cellular |
+| Estimated drain | **0.098 mAh** (cpu 0.097, wifi 0.0004) of 58.0 mAh computed device drain (0.17 %), 14th in the per-UID list |
+| Device baseline for comparison | idle (suspended) 15.4 mAh, screen 13.5 mAh, all-app CPU 8.26 mAh; light doze 74 % of the window, deep doze 16 % |
+
+What it can show: with notification access granted and the listener bound for 2h+, the app held no wakelocks, scheduled no jobs or alarms, and its attributed drain was about 0.04 mAh/hour, mostly from 8 minutes of foreground use (5 foreground sessions, 1 min "top").
+What it can NOT show: no A/B baseline without the app was recorded, the window had almost no Now Playing activity (no injected songs ran on battery), the build was debug (no R8), and batterystats attribution is an estimate (actual drain range 41–62 mAh). So this does not prove "no extra battery use"; it shows the idle listener's cost is too small to separate from noise on this device over two hours.
+
+Cleanup: charging state was already real again (AC powered, no `UPDATES STOPPED`); the leftover shell "Battery" notification (posted as title "Battery", tag "test" due to shell quoting) was dismissed.
+
+## Pixel 3 verification — debug build 5.1.0 (50), 2026-12-01
+
+### "Open notification access" from every entry point
+| Entry point | Access granted | Access NOT granted |
+|---|---|---|
+| Home notice ("Finish setting up" → Open notification access) | no button (by design: notice hidden when access is on) | `Settings$NotificationAccessDetailsActivity` (the app's own toggle) |
+| Onboarding step 2 | step shows "Done", no button (by design) | `NotificationAccessDetailsActivity` |
+| Settings → Notification access row | `NotificationAccessDetailsActivity` | `NotificationAccessDetailsActivity` |
+| Detect Now Playing ("Notification access is off") | no button (by design) | `NotificationAccessDetailsActivity` |
+| Help / FAQ | no settings button on this screen (text only) | same |
+| Restricted-settings help | API 33+ only; not shown on Android 12 | – |
+Every launch logged `Opened android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS`; Back returned to the calling screen each time. Access was revoked with `cmd notification disallow_listener` and restored afterwards (listener reconnected).
+
+### Navigation
+Home, Song detail, Onboarding, Settings, Detection rules, Detect, Help, Diagnostics and Detection → Detect (nested) are all reachable; each survives rotation to landscape and back on the same screen; Back returns to the parent each time and exits from Home. Landscape Home is two-pane and keeps the selected song.
+Fixed: in two-pane the refresh FAB covered the last lines of the song details (now 72dp of extra scroll room).
+
+### Detect Now Playing + rules editor
+- Detect starts listening when opened (60 s countdown), lists notifications already shown plus new ones, titles masked (`T••• S••• b• T••• A•••••`), "Seen" count increments on repeat posts, Stop → finished list. "Use this" adds the package + channel to the rules ("Added…" toast).
+- Editor: Add app (validation rejects `2com.example…` with "Use a package name like com.example.app"), Edit, Delete (immediate, no confirm) and Reset to defaults (with confirm) all work; rules are back to the defaults.
+- Not tested: a real Now Playing notification inside Detect (needs music near the phone); shell notifications were used.
+
+### Diagnostics privacy
+Compared the full on-screen report with the stored values (without printing them): no access token, refresh token, playlist id/name/owner, account display name, or any song/artist string from the history appears.
+
+### Real add + duplicate test (one song)
+`Bohemian Rhapsody by Queen` via the debug hook (`mode notify`, full listener pipeline) → **ADDED** `spotify:track:2JiDi0qAXsPwhPqA2qaKGt` ("Bohemian Rhapsody" — Queen, popularity 89). Same title again (`notify`) → `Debounced`; again without debounce (`process`) → `ALREADY_PROCESSED`, no second add (one `Added` log line in total). Popularity values are returned, so this client id currently gets the field.
+
+## Emulator matrix (2026-12-01, MainScreensTest + screenshots)
+| Device | Config | Result |
+|---|---|---|
+| t37_fold (API 37) | unfolded | PASS |
+| t37_fold | folded (outer 1080x2092) | PASS |
+| t37_fold | folded, font 200% | PASS, no clipping (titles ellipsize, long package names wrap) |
+| t37_tablet (API 37) | default | PASS |
+| t37_tablet | landscape | PASS |
+| t37_tablet | font 200% | PASS, no clipping |
+| t37_fold, **system locale es-US** | folded / folded 200% / unfolded | PASS, every screen in Spanish |
+
+Untranslated strings: `values-es` has all 164 keys (only the app name and "Spotify" are identical, both names). Fixed: the email chooser title was hard-coded English; the "Not detected" marker of synced songs is now translated at display time (stored value unchanged); es onboarding title "Configuración" → "Primeros pasos" (was easy to confuse with "Ajustes"). Left in English on purpose: the per-song search report (stored data, format pinned by tests) and the diagnostics text (for the developer).
+
+## Song matching v2 (2026-12-01; branch `song-matching`, fast-forwarded into `kotlin-modernization`)
+
+### Method
+| | v1 (`TrackMatcher`, kept as the characterized baseline) | v2 (`SongMatcher`, now used by `SpotifyRepository`) |
+|---|---|---|
+| Compared text | `"<track> <artists>"` vs the joined search string | song vs track name AND artist vs artist names, over every song/artist split of the Now Playing title; whole string only when there is no split |
+| Normalization | none | lowercase, Latin accents, Cyrillic romanized, brackets, feat./ft., " - Remastered/Live/Radio Edit/Version/Bonus…" suffixes (remix kept), punctuation. Matching only: the search strings sent to Spotify are unchanged (pinned by TitleParserTest/TrackSearchFlowTest) |
+| Score | Jaro-Winkler similarity ≥ 0.60 | per field max(JaroWinklerSimilarity, token-set Dice); combined 0.55 song + 0.45 artist; artists in different scripts = unknown (song × 0.85); −0.10 for an unrequested variant (karaoke, live, cover…), −0.03 when the title asks for a variant the candidate lacks; threshold **0.80** |
+| Popularity | gates which candidate may replace the best | only breaks near-ties (≤ 0.02); a missing popularity never disqualifies |
+| Tribute | rejects the whole query if the last examined candidate looks like a tribute | tribute candidates skipped unless the title says "tribute" |
+
+### Evaluation (real Spotify results, `SongMatchingEvaluationTest`, report in `app/build/matching-report.txt`)
+- Cases: `app/src/test/resources/matching/cases.json` (40 development cases: the 10 language titles, remasters, feat., radio edits, live, accents, covers/tributes, reordered, non-Latin, not on Spotify) and `holdout.json` (18 cases written and recorded **after** v2 and its threshold were frozen). Expected matches were written before recording.
+- Recordings: every query of the search plan, up to 50 results each, recorded on the Pixel 3 with `--es mode record` (debug only; nothing added anywhere), stored in `matching/recorded/`. Every recorded track had a popularity value, so the missing-popularity path is covered by unit tests only.
+- Label correction after the first run (documented in the set): Spotify names three artists differently from Now Playing (Кино = Kino, 米津玄師 = Kenshi Yonezu, Tom = Antônio Carlos Jobim). Numbers are given with and without these aliases.
+
+| Set | Labels | v1 precision / recall | v2 precision / recall |
+|---|---|---|---|
+| Development (40) | with aliases | 0.925 / 0.974 | **1.000 / 1.000** |
+| Development (40) | original | 0.800 / 0.842 | 0.868 / 0.868 |
+| Development, first v2 draft (before the fixes below) | original | 0.800 / 0.842 | 0.846 / 0.868 |
+| **Held-out (18)** | aliases written in advance | 0.833 / 0.882 | **0.941 / 0.941** |
+| Held-out (18) | without aliases | 0.722 / 0.765 | 0.824 / 0.824 |
+
+After the first draft, three general fixes were made while looking at the development cases (whole-string fallback only without a split; Cyrillic romanization; different scripts = unknown artist) plus the requested-variant preference. The development numbers are therefore optimistic; the held-out row is the unbiased one. Threshold sweep on the development set: identical results from 0.76 to 0.84, 0.80 chosen as the centre.
+
+What v2 fixes on these sets: "Imagine" → John Lennon instead of "John Lennon Experience"; `YOASOBI「夜に駆ける」` (artist first) → the right song instead of another YOASOBI song; a live title now picks the live recording; nonsense / unreleased titles no longer match a random song (v1 always picked something).
+Known v2 weaknesses (not tuned away): `봄날 (BTS)` matches a same-titled song by another artist because Spotify lists BTS's song as "Spring Day" and a Hangul artist name counts as "unknown" against "BTS"; `Garota de Ipanema de Tom Jobim` is matched to a Jobim recording only because "Paulo Jobim" resembles "Tom Jobim" (the nickname cannot be inferred; the standard recording scores 0.79). Small sets (58 cases): differences of one or two cases are within noise.
+
+### Tests changed on purpose
+- `SpotifyRepositoryTest.newSongIsSearchedAddedAndRecorded`: the report line is now `*Score: 1.0000 (song 1.0000, artist 1.0000)` instead of `*The JaroWinklerDistance: 1` (v2 report format). No other existing test changed; `TrackMatcherTest` (incl. `scoreIsASimilarityNotADistance`) is untouched. New: `SongMatcherTest` (18), `SongMatchingEvaluationTest` (fails if v2 regresses precision or recall on either set).
+
+## Final verification (2026-12-01, after the 5.1 UI work and song matching v2)
+`./gradlew clean lint test assembleDebug assembleRelease --no-build-cache` → **BUILD SUCCESSFUL** (lint re-run after the last code edit)
+- Unit tests: **127/127** (adds DetectionConfig/Diagnostics tests from 5.1, `SongMatcherTest`, `SongMatchingEvaluationTest`).
+- Lint: 0 errors, 5 warnings (`IconDuplicates`, cosmetic).
+- Release APK (`app-release-unsigned.apk`, 2.1 MB, R8 + resource shrinking): no debug hook (no `DebugNowPlayingReceiver`, `MatchingRecorder`, `debug.INJECT`, `NowPlayingDebug`), no test activity. The only `android.permission.DUMP` reference is androidx `ProfileInstallReceiver` (standard library). No access/refresh tokens, keystores, `local.properties` content or private keys.
+- **The Spotify client secret IS in the release APK** (BuildConfig, 1 file), as in every shipped version: the authorization code is exchanged on the device. Removing it needs the PKCE migration (open question 2).
+
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
 
@@ -310,10 +413,10 @@ Install the release build **over the 4.1.0 Play build** (same signing key) to te
 - [ ] **Languages**: device language en, es, de, fr, it, nl, pt, pl, ru, ja — one song each; check "Search info" in the song details.
 - [ ] **Foldable / tablet**: unfold while viewing a song → list-detail keeps the selection; fold back → detail screen; rotate every screen; no letterboxing.
 - [ ] **Release build smoke test** (R8): login, sync and one detection on the minified build.
-- [ ] Android 17 device plus one Android 11–16 device (minSdk 30).
+- [ ] Android 17 device plus one Android 8–16 device (minSdk 26).
 
 ## Open questions for you
-1. **Spotify app mode**: is the client id in *Development Mode* or *Extended Quota*? In Dev Mode (owner needs Premium; new apps max 5 users; existing apps grandfathered) the shipped 4.1.0 has been broken since 2026-03-09 (search `limit=50` → HTTP 400). This branch works in both modes.
+1. **Spotify app mode**: is the client id in *Development Mode* or *Extended Quota*? In Dev Mode (owner needs Premium; new apps max 5 users; existing apps grandfathered) the shipped 4.1.0 has been broken since 2026-03-09 (search `limit=50` → HTTP 400). This branch works in both modes. Observed 2026-12-01: search results for this client id include `popularity`, which Development-Mode apps no longer receive, so it does not currently look restricted.
 2. **Client secret**: it is in git history and in every shipped APK. I recommend rotating it in the Spotify dashboard and migrating to **Authorization Code + PKCE** (no secret on the device; the library supports it). Existing users' refresh tokens belong to the confidential flow, so they would need one re-login — that's why I did not do it unasked.
 3. **Duplicate quirk**: the same Spotify track recognized under a different Now Playing title (e.g. "Song (Radio Edit)") is added again. This contradicts "no duplicates"; it is a small fix in `RecognitionFlow.process` (skip the add when a row for that track exists). Kept pending your decision.
 4. **pl / ru / ja separators**: the brief lists them, but the code never had them (old commit 57df6c5 had `pl " - "`, `ru " , "`). These languages go through punctuation stripping, which already turns `Song – Artist`, `Song, Artist`, `Song (Artist)` into `Song Artist`. Want explicit entries anyway?
