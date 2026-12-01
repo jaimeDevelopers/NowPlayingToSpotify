@@ -1,5 +1,18 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// The Spotify client secret is never committed: it comes from local.properties
+// (spotify.clientSecret=...) or the SPOTIFY_CLIENT_SECRET environment variable.
+val spotifyClientSecret: String = run {
+    val props = Properties()
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
+    props.getProperty("spotify.clientSecret")
+        ?: providers.environmentVariable("SPOTIFY_CLIENT_SECRET").orNull
+        ?: "".also { logger.warn("WARNING: spotify.clientSecret is not set; Spotify login will not work.") }
 }
 
 android {
@@ -15,6 +28,11 @@ android {
         manifestPlaceholders["redirectSchemeName"] = "spotify-sdk"
         manifestPlaceholders["redirectHostName"] = "auth"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SPOTIFY_CLIENT_SECRET", "\"$spotifyClientSecret\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -43,9 +61,16 @@ dependencies {
     annotationProcessor(libs.androidx.room.compiler)
     implementation(libs.commons.text)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.kotlinx.serialization)
+    implementation(libs.okhttp)
     implementation(libs.kaaes.spotify.web.api)
     implementation(libs.spotify.auth.legacy)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.test.junit)
 }
