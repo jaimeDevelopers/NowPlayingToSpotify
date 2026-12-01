@@ -1,0 +1,270 @@
+<resources>
+    <string name="app_name">Now Playing to Spotify</string>
+    <string name="service_label">Añade a Spotify las canciones de Now Playing</string>
+
+    <!-- Comunes -->
+    <string name="back">Atrás</string>
+    <string name="ok">Aceptar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="dismiss">Descartar</string>
+    <string name="save">Guardar</string>
+    <string name="edit">Editar</string>
+    <string name="reset">Restablecer</string>
+    <string name="copy">Copiar</string>
+    <string name="copied">Copiado</string>
+    <string name="action_connect">Conectar</string>
+    <string name="action_sync">Sincronizar</string>
+    <string name="action_open_access">Abrir acceso a notificaciones</string>
+    <string name="action_detect">Detectar Now Playing</string>
+    <string name="action_phone_settings">Ajustes del teléfono</string>
+
+    <!-- Inicio -->
+    <string name="settings">Ajustes</string>
+    <string name="refresh">Sincronizar lista</string>
+    <string name="empty_history">Aún no hay canciones. Aquí aparecen las canciones que reconoce Now Playing.</string>
+    <string name="select_song">Selecciona una canción para ver los detalles</string>
+    <string name="no_song">Sin canción</string>
+    <string name="not_detected">No detectada</string>
+    <string name="not_in_playlist">Ya no está en tu lista</string>
+
+    <!-- Avisos de inicio -->
+    <string name="notice_setup_title">Termina la configuración</string>
+    <string name="notice_setup_body">Conecta Spotify y permite el acceso a notificaciones para que las canciones reconocidas se añadan solas.</string>
+    <string name="notice_setup_action">Continuar configuración</string>
+    <string name="status_no_now_playing_title">Este teléfono no parece tener Now Playing</string>
+    <string name="status_no_now_playing_body">Esta app añade las canciones que reconoce la función Now Playing de los Pixel (Pixel 2 y posteriores). Sin ella no se puede detectar ninguna canción. Si es un Pixel con Now Playing activado, este mensaje desaparece tras la primera canción reconocida.</string>
+    <string name="status_waiting_title">Esperando a Now Playing</string>
+    <string name="status_waiting_body">Todavía no ha llegado ninguna notificación de Now Playing. Activa Now Playing (busca «Now Playing» en Ajustes). En un Pixel 6 o posterior también necesitas las notificaciones de Now Playing que Google está recuperando: actualiza Now Playing y Android System Intelligence y permite sus notificaciones. Google las está activando poco a poco; hasta que lo haga en este teléfono, aquí no aparecerá ninguna canción.</string>
+    <string name="status_battery_title">Opcional: uso de batería</string>
+    <string name="status_battery_body">Si se pierden canciones con la pantalla apagada, puede que el teléfono esté deteniendo la app en segundo plano. Permitir el uso de batería sin restricciones puede ayudar.</string>
+    <string name="status_battery_action">Ajustes de batería</string>
+
+    <!-- Instrucciones manuales -->
+    <string name="manual_title">Ábrelo manualmente</string>
+    <string name="manual_listener">Abre Ajustes → Aplicaciones → Acceso especial de aplicaciones → Acceso a notificaciones y activa Now Playing to Spotify. En algunos teléfonos está en Notificaciones → Acceso a notificaciones, o busca \"acceso a notificaciones\" en Ajustes.</string>
+    <string name="manual_battery">Abre Ajustes → Aplicaciones → Now Playing to Spotify → Batería y elige Sin restricciones (los nombres cambian según el fabricante; en algunos teléfonos está en Batería → Límites de uso en segundo plano).</string>
+    <string name="manual_settings">Abre la app Ajustes y busca \"Now Playing\".</string>
+
+    <!-- Detalle de canción -->
+    <string name="detail_recognized">Reconocida por Now Playing</string>
+    <string name="detail_added">Canción de Spotify</string>
+    <string name="detail_when">Cuándo</string>
+    <string name="detail_info">Detalles de la búsqueda</string>
+
+    <!-- Configuración inicial -->
+    <string name="onboarding_title">Primeros pasos</string>
+    <string name="onboarding_intro">Tres pasos y las canciones que reconozca tu Pixel se añadirán a una lista de Spotify.</string>
+    <string name="step_spotify_title">1. Conecta Spotify</string>
+    <string name="step_spotify_body">Necesitas Spotify Premium y la app de Spotify.</string>
+    <string name="step_access_title">2. Permite el acceso a notificaciones</string>
+    <string name="step_access_body">Permite a la app leer la canción que muestra Now Playing. No se lee ni se guarda nada más.</string>
+    <string name="step_sync_title">3. Sincroniza tu lista</string>
+    <string name="step_sync_body">Busca o crea la lista \"%1$s\" y carga sus canciones para evitar duplicados.</string>
+    <string name="step_done">Hecho</string>
+    <string name="onboarding_finish">Terminar</string>
+    <string name="onboarding_later">Más tarde</string>
+
+    <!-- Ajustes -->
+    <string name="section_account">Cuenta</string>
+    <string name="row_spotify_title">Spotify</string>
+    <string name="state_connected_as">Conectado como %1$s</string>
+    <string name="state_connected">Conectado</string>
+    <string name="state_not_connected">No conectado. Pulsa para conectar</string>
+    <string name="disconnect_title">¿Desconectar Spotify?</string>
+    <string name="disconnect_body">No se añadirán canciones hasta que vuelvas a conectar. Tu lista se queda en Spotify.</string>
+    <string name="action_disconnect">Desconectar</string>
+
+    <string name="section_access">Acceso a notificaciones</string>
+    <string name="row_access_title">Acceso a notificaciones</string>
+    <string name="state_allowed">Permitido</string>
+    <string name="state_not_allowed">No permitido. Pulsa para abrir</string>
+    <string name="settings_restricted_title">¿El interruptor está gris?</string>
+    <string name="settings_restricted_summary">Android 13 y posteriores lo bloquean para apps instaladas fuera de una tienda. Abre Información de la app, pulsa ⋮ y elige \"Permitir ajustes restringidos\"; luego vuelve a intentarlo.</string>
+    <string name="row_battery_title">Uso de batería</string>
+    <string name="state_battery_optimized">Optimizado. Pulsa si se pierden canciones</string>
+    <string name="state_battery_unrestricted">Sin restricciones</string>
+
+    <string name="section_playlist">Lista de reproducción</string>
+    <string name="row_playlist_name_title">Nombre de la lista</string>
+    <string name="row_sync_title">Sincronizar ahora</string>
+    <string name="state_last_sync">Última sincronización: %1$s</string>
+    <string name="state_never_synced">Aún no sincronizada</string>
+    <string name="state_syncing">Sincronizando…</string>
+    <string name="state_connect_first">Conecta Spotify primero</string>
+    <string name="row_reset_title">Borrar historial de detección</string>
+    <string name="row_reset_summary">Borra la lista de canciones de esta app. Tu lista de Spotify no cambia.</string>
+    <string name="reset_confirm_title">¿Borrar el historial de detección?</string>
+    <string name="reset_confirm_body">Se borra de este teléfono la lista de canciones reconocidas. Vuelve a sincronizar para recargar la lista.</string>
+
+    <string name="section_detection">Detección</string>
+    <string name="row_detection_title">Detección de Now Playing (avanzado)</string>
+    <string name="state_detection_default">Reglas predeterminadas</string>
+    <string name="state_detection_custom">Personalizado (apps: %1$d, canales: %2$d)</string>
+    <string name="state_detection_custom_any">Personalizado (apps: %1$d, cualquier canal)</string>
+    <string name="row_detect_summary">Encuentra automáticamente la notificación correcta</string>
+
+    <string name="section_help">Ayuda</string>
+    <string name="row_how_title">Cómo funciona y preguntas frecuentes</string>
+    <string name="row_how_summary">Problemas habituales con el inicio de sesión y la detección</string>
+    <string name="row_report_title">Informar de una canción fallida</string>
+    <string name="row_report_sheet_title">Hoja de informes compartida</string>
+    <string name="row_report_sheet_summary">Hoja pública de Google, se abre en el navegador</string>
+    <string name="row_diagnostics_title">Diagnóstico</string>
+    <string name="row_diagnostics_summary">Copia un resumen del estado para informar de errores (sin datos personales)</string>
+
+    <string name="section_about">Acerca de y soporte</string>
+    <string name="row_version_title">Versión</string>
+    <string name="row_privacy_title">Privacidad</string>
+    <string name="row_privacy_summary">No se recoge ningún dato. Los informes solo se envían si los envías tú.</string>
+    <string name="privacy_text">Esta app no recoge datos ni tiene analíticas, rastreadores ni anuncios. Solo lee la notificación de Now Playing de tu teléfono y solo habla con Spotify para buscar canciones y actualizar tu lista. El inicio de sesión ocurre en la app o la web de Spotify; la app nunca ve tu contraseña. Si informas de una canción incorrecta, ves el informe completo antes y solo se envía desde tu propia app de correo, cuando tú lo envías.</string>
+    <string name="row_source_title">Código fuente</string>
+    <string name="row_source_summary">Mira cómo funciona en GitHub</string>
+    <string name="row_email_title">Enviar un correo</string>
+    <string name="row_email_summary">Informa de problemas o sugiere mejoras</string>
+    <string name="row_review_title">Valorar en Google Play</string>
+    <string name="row_review_summary">Las reseñas ayudan a otros usuarios de Pixel a encontrar la app</string>
+    <string name="row_donate_title">Invítame a un café (o a una Gulden Draak)</string>
+    <string name="row_donate_summary">¡Gracias! Lo agradezco mucho.</string>
+
+    <!-- Reglas de detección -->
+    <string name="detection_title">Detección de Now Playing</string>
+    <string name="detection_intro">Las canciones se toman de las notificaciones que cumplen estas reglas. Cámbialas solo si en tu teléfono no se detectan canciones. \"Detectar Now Playing\" puede rellenarlas por ti.</string>
+    <string name="detection_packages">Apps (nombres de paquete)</string>
+    <string name="detection_channels">Canales de notificación</string>
+    <string name="detection_channels_any">Cualquier canal de las apps de arriba</string>
+    <string name="detection_no_packages">No hay apps. No se detectará nada.</string>
+    <string name="action_add_package">Añadir app</string>
+    <string name="action_add_channel">Añadir canal</string>
+    <string name="action_reset_defaults">Restablecer valores predeterminados</string>
+    <string name="reset_defaults_confirm">¿Restaurar las apps y el canal predeterminados?</string>
+    <string name="input_package_label">Nombre del paquete</string>
+    <string name="input_channel_label">ID del canal</string>
+    <string name="error_empty">Obligatorio</string>
+    <string name="error_format">Usa un nombre de paquete como com.ejemplo.app</string>
+    <string name="error_duplicate">Ya está en la lista</string>
+    <string name="error_too_long">Demasiado largo</string>
+    <string name="delete_item_description">Eliminar %1$s</string>
+
+    <!-- Detectar -->
+    <string name="detect_intro">Pon música cerca del teléfono. Cuando Now Playing muestre la canción, púlsala abajo. No se guarda ni se envía nada: los títulos aparecen ocultos y solo mientras esta pantalla está abierta.</string>
+    <string name="detect_listening">Escuchando… quedan %1$d s</string>
+    <string name="detect_finished">Terminado</string>
+    <string name="detect_access_off">El acceso a notificaciones está desactivado. Permítelo primero.</string>
+    <string name="detect_start">Empezar</string>
+    <string name="detect_stop">Detener</string>
+    <string name="detect_none">Aún no hay notificaciones.</string>
+    <string name="detect_likely">La más probable</string>
+    <string name="detect_accepted">Ya se usa</string>
+    <string name="detect_use">Usar esta</string>
+    <string name="detect_added">Añadida. Se detectarán las canciones de esta notificación.</string>
+    <string name="detect_channel_unknown">sin canal</string>
+    <string name="detect_seen_times">Vista: %1$d</string>
+
+    <!-- Ayuda -->
+    <string name="help_how_title">Cómo funciona</string>
+    <string name="help_how_body">Now Playing de los Pixel reconoce la música que suena a tu alrededor y muestra una notificación. Esta app lee esa notificación, busca la canción en Spotify y la añade a tu lista una sola vez. Solo funciona en teléfonos Pixel con Now Playing activado.</string>
+    <string name="faq_title">Preguntas frecuentes</string>
+    <string name="faq_q1">No se añade ninguna canción</string>
+    <string name="faq_a1">Comprueba que Now Playing está activado y muestra notificaciones, que el acceso a notificaciones está permitido y que Spotify está conectado. Si Ajustes indica que Now Playing aparece en otro canal, usa \"Detectar Now Playing\".</string>
+    <string name="faq_q2">Falla el inicio de sesión</string>
+    <string name="faq_a2">Necesitas Spotify Premium. Actualiza la app de Spotify, ábrela una vez e inicia sesión allí; después pulsa Conectar de nuevo. Sin la app de Spotify, el inicio de sesión abre la web de Spotify.</string>
+    <string name="faq_q3">Se añadió una canción equivocada</string>
+    <string name="faq_a3">Abre la canción en la lista para ver qué se buscó e infórmalo con \"Informar de una canción fallida\".</string>
+    <string name="faq_q4">Se pierden canciones con la pantalla apagada</string>
+    <string name="faq_a4">Algunos teléfonos detienen las apps en segundo plano. Pon el uso de batería en Sin restricciones en Ajustes → Acceso a notificaciones → Uso de batería.</string>
+    <string name="faq_q5">¿Gasta mucha batería?</string>
+    <string name="faq_a5">No hay sondeos, temporizadores ni tareas en segundo plano. La app solo trabaja cuando Now Playing muestra una canción nueva.</string>
+
+    <!-- Diagnóstico -->
+    <string name="diagnostics_intro">Pégalo en tu correo o informe. No contiene tokens, nombres de cuenta, nombres de listas ni títulos de canciones.</string>
+
+    <!-- Avisos breves -->
+    <string name="toast_login_ok">Sesión de Spotify correcta</string>
+    <string name="toast_login_next">Conectado. Ahora permite el acceso a notificaciones y sincroniza la lista.</string>
+    <string name="toast_login_failed">Falló el inicio de sesión en Spotify: %1$s</string>
+    <string name="toast_login_cancelled">cancelado</string>
+    <string name="toast_code_exchange_failed">Algo salió mal. Intenta conectar de nuevo.</string>
+    <string name="toast_session_expired">La sesión de Spotify caducó. Vuelve a conectar.</string>
+    <string name="toast_busy">Spotify está ocupado. Inténtalo más tarde.</string>
+    <string name="toast_offline">Conéctate a Internet, por favor</string>
+    <string name="toast_sync_failed">Algo salió mal al sincronizar la lista</string>
+    <string name="toast_connect_spotify_first">Conecta Spotify primero</string>
+    <string name="toast_setup_first">Conecta Spotify y permite el acceso a notificaciones primero</string>
+    <string name="toast_no_browser">No se encontró ningún navegador</string>
+    <string name="toast_no_email">No se encontró ninguna app de correo</string>
+    <string name="send_email_chooser">Enviar correo…</string>
+
+    <!-- Informar de canción incorrecta -->
+    <string name="report_title">Informar de canción incorrecta</string>
+    <string name="report_general_subtitle">Sin relación con una canción de tu historial</string>
+    <string name="report_question">¿Qué ha fallado?</string>
+    <string name="report_reason_different">Otra canción</string>
+    <string name="report_reason_version">Versión incorrecta (karaoke, instrumental, tributo, en directo)</string>
+    <string name="report_reason_not_found">No encontrada</string>
+    <string name="report_reason_twice">Añadida dos veces</string>
+    <string name="report_reason_other">Otro</string>
+    <string name="report_comment_label">Detalles (opcional)</string>
+    <string name="report_comment_counter">%1$d/%2$d</string>
+    <string name="report_preview_title">Exactamente lo que se enviará</string>
+    <string name="report_choose_reason">Elige un motivo para ver el informe.</string>
+    <string name="report_privacy_note">No se envía nada a menos que pulses Copiar o Enviar por correo. Al enviar se abre tu propia app de correo, donde aún puedes editarlo o cancelarlo. Nunca se incluyen tu cuenta, tu lista ni tus otras canciones.</string>
+    <string name="report_send_email">Enviar por correo</string>
+    <string name="report_copied">Informe copiado</string>
+    <string name="report_no_email_copied">No se encontró ninguna app de correo. Se ha copiado el informe: pégalo en un correo a %1$s.</string>
+    <string name="report_more_options">Más opciones para %1$s</string>
+    <string name="row_report_wrong_title">Informar de una canción incorrecta</string>
+    <string name="row_report_wrong_summary">Revisa el informe y luego cópialo o envíalo por correo</string>
+
+    <!-- Corregir esta canción -->
+    <string name="fix_title">Corregir esta canción</string>
+    <string name="fix_recognized">Reconocida: %1$s</string>
+    <string name="fix_current">Ahora: %1$s</string>
+    <string name="fix_search_label">Buscar en Spotify</string>
+    <string name="fix_search">Buscar</string>
+    <string name="fix_more">Más resultados</string>
+    <string name="fix_no_results">No se encontraron canciones.</string>
+    <string name="fix_pick_hint">Elige la canción correcta</string>
+    <string name="fix_working">Actualizando tu lista…</string>
+    <string name="fix_confirm_title">¿Sustituir esta canción?</string>
+    <string name="fix_confirm_add">Se añadirá «%1$s» a tu lista (si aún no está).</string>
+    <string name="fix_confirm_remove">Se quitará «%1$s» de ella, porque la añadió esta app.</string>
+    <string name="fix_confirm_keep">Esta app no puede comprobar que añadió «%1$s», así que te preguntará antes de quitarla.</string>
+    <string name="fix_confirm_action">Sustituir</string>
+    <string name="fix_done_title">Hecho</string>
+    <string name="fix_done_added">Se ha añadido «%1$s» a tu lista.</string>
+    <string name="fix_done_already">«%1$s» ya estaba en tu lista, así que no se ha añadido otra vez.</string>
+    <string name="fix_removed">Se ha quitado «%1$s», que había añadido esta app.</string>
+    <string name="fix_kept_duplicates">No se ha quitado «%1$s»: está en tu lista más de una vez y Spotify quitaría todas las copias.</string>
+    <string name="fix_kept_by_you">«%1$s» se queda en tu lista.</string>
+    <string name="fix_waiting_for_you">Esperando tu respuesta sobre «%1$s».</string>
+    <string name="fix_unverified_title">¿Quitar también la canción anterior?</string>
+    <string name="fix_unverified_body">No puedo comprobar que esta app añadiera esta canción. ¿Quitarla de todos modos?</string>
+    <string name="fix_unverified_why_not_added">El historial de esta app dice que no la añadió (por ejemplo, ya estaba en tu lista cuando se cargó el historial).</string>
+    <string name="fix_unverified_why_unknown">La registró una versión anterior de esta app, que no anotaba quién la añadía.</string>
+    <string name="fix_unverified_why_someone_else">La añadió otra persona a esta lista.</string>
+    <string name="fix_remove_anyway">Quitar de todos modos</string>
+    <string name="fix_not_in_playlist">«%1$s» ya no estaba en tu lista.</string>
+    <string name="fix_error_read">No se pudo leer tu lista.</string>
+    <string name="fix_error_add">No se pudo añadir la canción. No se ha cambiado nada.</string>
+    <string name="fix_error_remove">Se añadió la nueva canción, pero no se pudo quitar la anterior.</string>
+    <string name="fix_error_generic">Spotify no aceptó el cambio.</string>
+    <string name="fix_error_no_playlist">Sincroniza tu lista primero.</string>
+    <string name="fix_error_song_missing">Esta canción ya no está en el historial.</string>
+    <string name="fix_retry">Reintentar</string>
+    <string name="review_title">Nuevo tipo de notificación de Now Playing detectado – Revisar</string>
+    <string name="review_body">%1$s publicó una notificación en un canal que esta app aún no usa (%2$s). Ejemplo: «%3$s». Si es la canción que muestra Now Playing, úsala y esas canciones se añadirán. No se añade nada hasta que lo confirmes.</string>
+    <string name="review_use">Usarla</string>
+    <string name="review_not_song">No es una canción</string>
+    <string name="detect_report">Informar de este tipo</string>
+    <string name="detect_report_title">Informe del tipo de notificación</string>
+    <string name="detect_fields">Campos: %1$s</string>
+    <string name="np2026_title">Pixel 6 o posterior</string>
+    <string name="np2026_body">Desde marzo de 2026 Now Playing es una app independiente y durante meses dejó de mostrar la notificación de la canción que lee esta app. Google está recuperando estas notificaciones poco a poco. Para recibirlas:\n1. Actualiza Now Playing y Android System Intelligence en Play Store.\n2. Ve a Ajustes → Pantalla → Pantalla de bloqueo → Now Playing → Notificaciones y permite las notificaciones de Android System Intelligence (en algunas versiones: ajustes de Now Playing → Notificaciones).\nHasta que Google active las notificaciones en tu teléfono, aquí no aparecerá ninguna canción, aunque todo esté configurado.</string>
+    <string name="action_open_now_playing">Ajustes de Now Playing</string>
+    <string name="login_state_mismatch">la respuesta no corresponde a esta solicitud de inicio de sesión</string>
+    <string name="reconnect_title">Vuelve a conectar Spotify</string>
+    <string name="reconnect_body">Esta versión inicia sesión en Spotify de forma más segura y tu sesión anterior ya no se puede renovar (o ha caducado). Conecta una vez más: se conservan tu historial, tu lista y tus ajustes. Las canciones se vuelven a añadir en cuanto vuelvas a conectar.</string>
+    <string name="reconnect_action">Volver a conectar</string>
+    <string name="state_reconnect">Hay que volver a conectar. Pulsa para conectar</string>
+    <string name="reconnect_first">Primero vuelve a conectar Spotify</string>
+</resources>

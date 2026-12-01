@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- DEBUG ONLY (src/debug): inject a Now Playing title from adb. DUMP is held by the adb shell
+             but cannot be granted to third-party apps, so other apps cannot trigger it. -->
+        <receiver
+            android:name=".debug.DebugNowPlayingReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.jaime.addtracksspotifynowplaying.debug.INJECT" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

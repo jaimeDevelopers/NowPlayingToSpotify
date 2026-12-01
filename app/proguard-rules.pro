@@ -1,21 +1,21 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# R8 rules for Now Playing to Spotify.
+# Retrofit, OkHttp, kotlinx.serialization, Room, DataStore and the Spotify auth library ship
+# their own consumer rules; only app-specific reflection is covered here.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Retrofit reads the generic return types (e.g. Paging<SpotifyPlaylist>) and annotations of the
+# service interfaces at runtime. R8 full mode strips them unless kept.
+-keepattributes Signature, InnerClasses, EnclosingMethod
+-keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations, AnnotationDefault
+-keep,allowobfuscation interface com.jaime.addtracksspotifynowplaying.data.spotify.SpotifyWebApi { *; }
+-keep,allowobfuscation interface com.jaime.addtracksspotifynowplaying.data.spotify.SpotifyAccountsApi { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# kotlinx.serialization looks up generated serializers of the response models (including the
+# generic Paging<T>) through their companion objects.
+-keepclassmembers @kotlinx.serialization.Serializable class com.jaime.addtracksspotifynowplaying.** {
+    static ** Companion;
+    *** serializer(...);
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep readable stack traces for crash reports from users.
+-keepattributes SourceFile, LineNumberTable
+-renamesourcefileattribute SourceFile

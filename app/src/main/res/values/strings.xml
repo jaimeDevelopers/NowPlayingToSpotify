@@ -1,30 +1,272 @@
 <resources>
     <string name="app_name">Now Playing to Spotify</string>
-    <string name="tab_text_1">Music</string>
-    <string name="tab_text_2">Settings</string>
-    <string name="title_activity_settings">SettingsActivity</string>
+    <!-- Shown under the app name in the system "Notification access" screen. -->
+    <string name="service_label">Adds Now Playing songs to Spotify</string>
 
-    <string name="action_settings">Settings</string>
-    <string name="service_label">nowplayingspotify</string>
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="save">Save</string>
+    <string name="edit">Edit</string>
+    <string name="reset">Reset</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="action_connect">Connect</string>
+    <string name="action_sync">Synchronize</string>
+    <string name="action_open_access">Open notification access</string>
+    <string name="action_detect">Detect Now Playing</string>
+    <string name="action_phone_settings">Phone settings</string>
 
-    <!-- Strings related to the Alert Dialog -->
-    <string name="notification_listener_service">"Reset the playlist"</string>
-    <string name="notification_listener_service_explanation">"The database will be synchronized with the playlist "</string>
-    <string name="yes">Yes</string>
-    <string name="no">No</string>
-    <string name="stop">Stop</string>
+    <!-- Home -->
+    <string name="settings">Settings</string>
+    <string name="refresh">Synchronize playlist</string>
+    <string name="empty_history">No songs yet. Songs recognized by Now Playing appear here.</string>
+    <string name="select_song">Select a song to see the details</string>
+    <string name="no_song">No song</string>
+    <!-- Shown for playlist songs loaded by a sync (stored as "Not detected" in the history). -->
+    <string name="not_detected">Not detected</string>
+    <string name="not_in_playlist">No longer in your playlist</string>
 
-    <string name="your_playlist">New PlayList Name</string>
-    <string name="update"> Update name </string>
+    <!-- Home notices -->
+    <string name="notice_setup_title">Finish setting up</string>
+    <string name="notice_setup_body">Connect Spotify and allow notification access so recognized songs are added automatically.</string>
+    <string name="notice_setup_action">Continue setup</string>
+    <string name="status_no_now_playing_title">This phone doesn\'t seem to have Now Playing</string>
+    <string name="status_no_now_playing_body">This app adds the songs recognized by Pixel\'s Now Playing feature (Pixel 2 and newer). Without it no songs can be detected. If this is a Pixel with Now Playing turned on, this message disappears after the first recognized song.</string>
+    <string name="status_waiting_title">Waiting for Now Playing</string>
+    <string name="status_waiting_body">No Now Playing notification has arrived yet. Turn on Now Playing (search for \"Now Playing\" in Settings). On a Pixel 6 or newer you also need the Now Playing notifications Google is bringing back: update Now Playing and Android System Intelligence and allow their notifications. Google is turning them on gradually; until it does on this phone, no songs appear here.</string>
+    <string name="status_battery_title">Optional: battery usage</string>
+    <string name="status_battery_body">If songs are missed while the screen is off, your phone may be stopping the app in the background. Allowing unrestricted battery use can help.</string>
+    <string name="status_battery_action">Battery settings</string>
 
-    <string name="Buttonplaylistname">Apply</string>
-    <string name="PlayListName">Playlist name</string>
-    <string name="Paypal">https://paypal.me/jaimedevelopers</string>
-    <string name="email">jaimedevelopers@gmail.com</string>
+    <!-- Manual instructions (last resort when a settings screen cannot be opened) -->
+    <string name="manual_title">Open it manually</string>
+    <string name="manual_listener">Open Settings → Apps → Special app access → Notification access and turn on Now Playing to Spotify. On some phones it is under Notifications → Notification access, or search Settings for \"notification access\".</string>
+    <string name="manual_battery">Open Settings → Apps → Now Playing to Spotify → Battery and choose Unrestricted (names vary by manufacturer; on some phones it is under Battery → Background usage limits).</string>
+    <string name="manual_settings">Open the Settings app and search for \"Now Playing\".</string>
 
+    <!-- Song details -->
+    <string name="detail_recognized">Recognized by Now Playing</string>
+    <string name="detail_added">Spotify song</string>
+    <string name="detail_when">When</string>
+    <string name="detail_info">Search details</string>
 
-    <string name="btn_clear_credentials">Clear WebView Credentials</string>
-    <string name="btn_req_code">Connect</string>
+    <!-- Onboarding -->
+    <string name="onboarding_title">Set up</string>
+    <string name="onboarding_intro">Three steps, and the songs your Pixel recognizes are added to a Spotify playlist.</string>
+    <string name="step_spotify_title">1. Connect Spotify</string>
+    <string name="step_spotify_body">Needs Spotify Premium and the Spotify app.</string>
+    <string name="step_access_title">2. Allow notification access</string>
+    <string name="step_access_body">Lets the app read the song that Now Playing shows. Nothing else is read or stored.</string>
+    <string name="step_sync_title">3. Synchronize your playlist</string>
+    <string name="step_sync_body">Finds or creates the playlist \"%1$s\" and loads its songs to avoid duplicates.</string>
+    <string name="step_done">Done</string>
+    <string name="onboarding_finish">Finish</string>
+    <string name="onboarding_later">Later</string>
 
+    <!-- Settings hub -->
+    <string name="section_account">Account</string>
+    <string name="row_spotify_title">Spotify</string>
+    <string name="state_connected_as">Connected as %1$s</string>
+    <string name="state_connected">Connected</string>
+    <string name="state_not_connected">Not connected. Tap to connect</string>
+    <string name="disconnect_title">Disconnect Spotify?</string>
+    <string name="disconnect_body">Songs are no longer added until you connect again. Your playlist stays on Spotify.</string>
+    <string name="action_disconnect">Disconnect</string>
 
+    <string name="section_access">Notification access</string>
+    <string name="row_access_title">Notification access</string>
+    <string name="state_allowed">Allowed</string>
+    <string name="state_not_allowed">Not allowed. Tap to open</string>
+    <string name="settings_restricted_title">Switch greyed out?</string>
+    <string name="settings_restricted_summary">Android 13 and newer block this for apps installed outside an app store. Open App info, tap ⋮ and choose \"Allow restricted settings\", then try again.</string>
+    <string name="row_battery_title">Battery usage</string>
+    <string name="state_battery_optimized">Optimized. Tap if songs are missed</string>
+    <string name="state_battery_unrestricted">Unrestricted</string>
+
+    <string name="section_playlist">Playlist</string>
+    <string name="row_playlist_name_title">Playlist name</string>
+    <string name="row_sync_title">Synchronize now</string>
+    <string name="state_last_sync">Last synchronized %1$s</string>
+    <string name="state_never_synced">Not synchronized yet</string>
+    <string name="state_syncing">Synchronizing…</string>
+    <string name="state_connect_first">Connect Spotify first</string>
+    <string name="row_reset_title">Reset detection history</string>
+    <string name="row_reset_summary">Clears the song list in this app. Your Spotify playlist is not changed.</string>
+    <string name="reset_confirm_title">Reset detection history?</string>
+    <string name="reset_confirm_body">The list of recognized songs is deleted from this phone. Synchronize again to reload the playlist.</string>
+
+    <string name="section_detection">Detection</string>
+    <string name="row_detection_title">Now Playing detection (advanced)</string>
+    <string name="state_detection_default">Default rules</string>
+    <string name="state_detection_custom">Custom (apps: %1$d, channels: %2$d)</string>
+    <string name="state_detection_custom_any">Custom (apps: %1$d, any channel)</string>
+    <string name="row_detect_summary">Find the right notification automatically</string>
+
+    <string name="section_help">Help</string>
+    <string name="row_how_title">How it works and FAQ</string>
+    <string name="row_how_summary">Common problems with login and detection</string>
+    <string name="row_report_title">Report a song that failed</string>
+    <string name="row_report_sheet_title">Shared report spreadsheet</string>
+    <string name="row_report_sheet_summary">Public Google Sheet, opens in your browser</string>
+    <string name="row_diagnostics_title">Diagnostics</string>
+    <string name="row_diagnostics_summary">Copy a status summary for bug reports (no personal data)</string>
+
+    <string name="section_about">About and support</string>
+    <string name="row_version_title">Version</string>
+    <string name="row_privacy_title">Privacy</string>
+    <string name="row_privacy_summary">No data is collected. Reports are only sent if you send them yourself.</string>
+    <string name="privacy_text">This app collects no data and has no analytics, trackers or ads. It reads only the Now Playing notification on your phone and talks only to Spotify to search songs and update your playlist. Login happens in the Spotify app or Spotify\'s website; the app never sees your password. If you report a wrong song, you see the whole report first and it is sent only by your own email app, when you send it.</string>
+    <string name="row_source_title">Source code</string>
+    <string name="row_source_summary">See how it works on GitHub</string>
+    <string name="row_email_title">Send an email</string>
+    <string name="row_email_summary">Report issues or suggest features</string>
+    <string name="row_review_title">Rate on Google Play</string>
+    <string name="row_review_summary">Reviews help other Pixel users find the app</string>
+    <string name="row_donate_title">Buy me a coffee (or a Gulden Draak Beer)</string>
+    <string name="row_donate_summary">Thank you! I appreciate it.</string>
+
+    <!-- Detection rules -->
+    <string name="detection_title">Now Playing detection</string>
+    <string name="detection_intro">Songs are taken from notifications that match these rules. Change them only if songs are not detected on your phone. \"Detect Now Playing\" can fill them in for you.</string>
+    <string name="detection_packages">Apps (package names)</string>
+    <string name="detection_channels">Notification channels</string>
+    <string name="detection_channels_any">Any channel of the apps above</string>
+    <string name="detection_no_packages">No apps. Nothing will be detected.</string>
+    <string name="action_add_package">Add app</string>
+    <string name="action_add_channel">Add channel</string>
+    <string name="action_reset_defaults">Reset to defaults</string>
+    <string name="reset_defaults_confirm">Restore the default apps and channel?</string>
+    <string name="input_package_label">Package name</string>
+    <string name="input_channel_label">Channel ID</string>
+    <string name="error_empty">Required</string>
+    <string name="error_format">Use a package name like com.example.app</string>
+    <string name="error_duplicate">Already in the list</string>
+    <string name="error_too_long">Too long</string>
+    <string name="delete_item_description">Delete %1$s</string>
+
+    <!-- Detect -->
+    <string name="detect_intro">Play music near the phone. When Now Playing shows the song, tap it below. Nothing is saved or sent: titles are masked and kept only while this screen is open.</string>
+    <string name="detect_listening">Listening… %1$d s left</string>
+    <string name="detect_finished">Finished</string>
+    <string name="detect_access_off">Notification access is off. Allow it first.</string>
+    <string name="detect_start">Start</string>
+    <string name="detect_stop">Stop</string>
+    <string name="detect_none">No notifications yet.</string>
+    <string name="detect_likely">Most likely</string>
+    <string name="detect_accepted">Already used</string>
+    <string name="detect_use">Use this</string>
+    <string name="detect_added">Added. Songs from this notification will be detected.</string>
+    <string name="detect_channel_unknown">no channel</string>
+    <string name="detect_seen_times">Seen: %1$d</string>
+
+    <!-- Help -->
+    <string name="help_how_title">How it works</string>
+    <string name="help_how_body">Pixel\'s Now Playing recognizes music around you and shows a notification. This app reads that notification, searches the song on Spotify and adds it to your playlist, once. It only works on Pixel phones with Now Playing turned on.</string>
+    <string name="faq_title">Frequently asked questions</string>
+    <string name="faq_q1">No songs are added</string>
+    <string name="faq_a1">Check that Now Playing is on and shows notifications, notification access is allowed, and Spotify is connected. If Settings says Now Playing is found on a different channel, use \"Detect Now Playing\".</string>
+    <string name="faq_q2">Login fails</string>
+    <string name="faq_a2">You need Spotify Premium. Update the Spotify app, open it once and log in there, then tap Connect again. Without the Spotify app, login opens Spotify\'s website.</string>
+    <string name="faq_q3">A wrong song was added</string>
+    <string name="faq_a3">Open the song in the list to see what was searched, and report it with \"Report a song that failed\".</string>
+    <string name="faq_q4">Songs are missed when the screen is off</string>
+    <string name="faq_a4">Some phones stop apps in the background. Set battery usage to Unrestricted in Settings → Notification access → Battery usage.</string>
+    <string name="faq_q5">Does it use a lot of battery?</string>
+    <string name="faq_a5">No polling, timers or background jobs. The app only does work when Now Playing shows a new song.</string>
+
+    <!-- Diagnostics -->
+    <string name="diagnostics_intro">Paste this into your email or report. It contains no tokens, account names, playlist names or song titles.</string>
+
+    <!-- Toasts -->
+    <string name="toast_login_ok">Login on Spotify OK</string>
+    <string name="toast_login_next">Connected. Now allow notification access and synchronize the playlist.</string>
+    <string name="toast_login_failed">Spotify login failed: %1$s</string>
+    <string name="toast_login_cancelled">cancelled</string>
+    <string name="toast_code_exchange_failed">Something went wrong. Try to connect again.</string>
+    <string name="toast_session_expired">Spotify session expired. Please connect again.</string>
+    <string name="toast_busy">Spotify is busy. Try again later.</string>
+    <string name="toast_offline">Connect to the Internet, please</string>
+    <string name="toast_sync_failed">Something went wrong synchronizing the playlist</string>
+    <string name="toast_connect_spotify_first">Connect Spotify first</string>
+    <string name="toast_setup_first">Connect Spotify and allow notification access first</string>
+    <string name="toast_no_browser">No browser found</string>
+    <string name="toast_no_email">No email app found</string>
+    <string name="send_email_chooser">Send email…</string>
+
+    <!-- Report wrong song -->
+    <string name="report_title">Report wrong song</string>
+    <string name="report_general_subtitle">Not tied to a song in your history</string>
+    <string name="report_question">What went wrong?</string>
+    <string name="report_reason_different">Different song</string>
+    <string name="report_reason_version">Wrong version (karaoke, instrumental, tribute, live)</string>
+    <string name="report_reason_not_found">Not found</string>
+    <string name="report_reason_twice">Added twice</string>
+    <string name="report_reason_other">Other</string>
+    <string name="report_comment_label">Details (optional)</string>
+    <string name="report_comment_counter">%1$d/%2$d</string>
+    <string name="report_preview_title">Exactly what will be sent</string>
+    <string name="report_choose_reason">Choose a reason to see the report.</string>
+    <string name="report_privacy_note">Nothing is sent unless you tap Copy or Send by email. Sending opens your own email app, where you can still edit or cancel it. Your account, your playlist and your other songs are never included.</string>
+    <string name="report_send_email">Send by email</string>
+    <string name="report_copied">Report copied</string>
+    <string name="report_no_email_copied">No email app found. The report was copied: paste it into an email to %1$s.</string>
+    <string name="report_more_options">More options for %1$s</string>
+    <string name="row_report_wrong_title">Report a wrong song</string>
+    <string name="row_report_wrong_summary">See the report first, then copy or email it</string>
+
+    <!-- Fix this song -->
+    <string name="fix_title">Fix this song</string>
+    <string name="fix_recognized">Recognized: %1$s</string>
+    <string name="fix_current">Currently: %1$s</string>
+    <string name="fix_search_label">Search Spotify</string>
+    <string name="fix_search">Search</string>
+    <string name="fix_more">More results</string>
+    <string name="fix_no_results">No songs found.</string>
+    <string name="fix_pick_hint">Pick the right song</string>
+    <string name="fix_working">Updating your playlist…</string>
+    <string name="fix_confirm_title">Replace this song?</string>
+    <string name="fix_confirm_add">“%1$s” will be added to your playlist (if it is not there yet).</string>
+    <string name="fix_confirm_remove">“%1$s” will be removed from it, because this app added it.</string>
+    <string name="fix_confirm_keep">This app can’t verify that it added “%1$s”, so you will be asked before it is removed.</string>
+    <string name="fix_confirm_action">Replace</string>
+    <string name="fix_done_title">Done</string>
+    <string name="fix_done_added">Added “%1$s” to your playlist.</string>
+    <string name="fix_done_already">“%1$s” was already in your playlist, so it was not added again.</string>
+    <string name="fix_removed">Removed “%1$s”, which this app had added.</string>
+    <string name="fix_kept_duplicates">“%1$s” was not removed: it is in your playlist more than once, and Spotify would remove every copy.</string>
+    <string name="fix_kept_by_you">“%1$s” stays in your playlist.</string>
+    <string name="fix_waiting_for_you">Waiting for your answer about “%1$s”.</string>
+    <string name="fix_unverified_title">Remove the old song too?</string>
+    <string name="fix_unverified_body">I can’t verify that this app added this track. Remove it anyway?</string>
+    <string name="fix_unverified_why_not_added">This app’s history says it did not add it (for example, it was already in your playlist when the history was loaded).</string>
+    <string name="fix_unverified_why_unknown">It was recorded by an older version of this app, which did not note who added it.</string>
+    <string name="fix_unverified_why_someone_else">Someone else added it to this playlist.</string>
+    <string name="fix_remove_anyway">Remove anyway</string>
+    <string name="fix_not_in_playlist">“%1$s” was no longer in your playlist.</string>
+    <string name="fix_error_read">Could not read your playlist.</string>
+    <string name="fix_error_add">Could not add the song. Nothing was changed.</string>
+    <string name="fix_error_remove">The new song was added, but the old one could not be removed.</string>
+    <string name="fix_error_generic">Spotify did not accept the change.</string>
+    <string name="fix_error_no_playlist">Synchronize your playlist first.</string>
+    <string name="fix_error_song_missing">This song is no longer in the history.</string>
+    <string name="fix_retry">Retry</string>
+    <string name="review_title">New Now Playing notification type detected – Review</string>
+    <string name="review_body">%1$s posted a notification on a channel this app does not use yet (%2$s). Example: “%3$s”. If this is the song Now Playing shows, use it and those songs will be added. Nothing is added until you confirm.</string>
+    <string name="review_use">Use it</string>
+    <string name="review_not_song">Not a song</string>
+    <string name="detect_report">Report this type</string>
+    <string name="detect_report_title">Notification type report</string>
+    <string name="detect_fields">Fields: %1$s</string>
+    <string name="np2026_title">Pixel 6 or newer</string>
+    <string name="np2026_body">Since March 2026 Now Playing is a separate app, and for months it stopped showing the song notification this app reads. Google is bringing these notifications back gradually. To get them:\n1. Update Now Playing and Android System Intelligence in the Play Store.\n2. Go to Settings → Display → Lock screen → Now Playing → Notifications and allow Android System Intelligence notifications (on some versions: Now Playing settings → Notifications).\nUntil Google turns the notifications on for your phone, no songs can appear here, even with everything set up.</string>
+    <string name="action_open_now_playing">Now Playing settings</string>
+    <string name="login_state_mismatch">the answer did not match this login request</string>
+    <string name="reconnect_title">Reconnect to Spotify</string>
+    <string name="reconnect_body">This version signs in to Spotify in a safer way, and your previous session can no longer be renewed (or it expired). Connect once more: your history, playlist and settings are kept. Songs are added again as soon as you reconnect.</string>
+    <string name="reconnect_action">Reconnect</string>
+    <string name="state_reconnect">Reconnect needed. Tap to connect</string>
+    <string name="reconnect_first">Reconnect to Spotify first</string>
 </resources>

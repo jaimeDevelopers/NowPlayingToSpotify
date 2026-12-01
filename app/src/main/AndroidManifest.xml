@@ -1,88 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    package="com.jaime.addtracksspotifynowplaying">
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!--
+        Package visibility: the Spotify auth library merges its own <queries> for the Spotify app
+        (com.spotify.music*) and Custom Tabs. The two Now Playing providers are declared so the app
+        can tell users when their phone has no Now Playing.
+    -->
+    <queries>
+        <package android:name="com.google.android.as" />
+        <package android:name="com.google.intelligence.sense" />
+        <!-- Standalone Now Playing app (Pixel 6+, 2026): shown as installed + its version in diagnostics. -->
+        <package android:name="com.google.android.apps.pixel.nowplaying" />
+    </queries>
 
     <application
+        android:name=".NowPlayingApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
+        android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme"
+        tools:targetApi="33">
+
+        <!-- No screenOrientation lock: ignored on large screens at targetSdk 37, and it would
+             letterbox the app on foldables. The UI is adaptive instead. -->
         <activity
             android:name=".MainActivity"
-            android:screenOrientation="portrait"
+            android:exported="true"
             android:launchMode="singleTop"
-            android:exported="true">
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
         </activity>
 
+        <!-- Spotify auth 5.x: the app must declare the redirect filter (spotify-sdk://auth). -->
         <activity
-            android:name=".ui.activities.SongDetails"
-            android:screenOrientation="portrait"
-            android:parentActivityName=".MainActivity" />
-
-
-        <activity
-            android:name=".ui.activities.LoginSpotify"
-            android:parentActivityName=".ui.activities.SettingsActivity"
-            android:screenOrientation="portrait" />
-
-
-        <activity
-            android:name=".ui.activities.SettingsActivity"
-            android:parentActivityName=".MainActivity"
-            android:screenOrientation="portrait" />
-
-
-        <activity
-            android:name="com.spotify.sdk.android.auth.LoginActivity"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:name="com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity"
             android:exported="true">
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:host="${redirectHostName}"
-                    android:scheme="${redirectSchemeName}"/>
+                    android:host="auth"
+                    android:scheme="spotify-sdk" />
             </intent-filter>
         </activity>
 
-
-        <!--  <activity android:name="com.spotify.sdk.android.authentication.LoginActivity">
-                        android:theme="@android:style/Theme.Translucent.NoTitleBar"
-
-
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".ui.activities.SettingsActivity" />
-
-
-        </activity>
-        -->
-
-
+        <!-- Class name unchanged: the notification-access grant is bound to this component.
+             The system re-binds it after a reboot (no boot receiver needed). -->
         <service
             android:name=".GetNowPlayingNotifications"
+            android:exported="true"
             android:label="@string/service_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
-            android:exported="true">
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-
 
     </application>
 

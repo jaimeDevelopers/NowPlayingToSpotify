@@ -1,0 +1,55 @@
+{
+  "about": "Song-matching evaluation set. Expectations were written BEFORE the Spotify results were recorded. A pick is correct when one of its artists equals `artist` (or one of `aliases`: the same artist under the name Spotify uses, added AFTER the first run for Кино/Kino, 米津玄師/Kenshi Yonezu and Tom/Antônio Carlos Jobim; the run without aliases is reported too) (case- and accent-insensitive) and its lower-cased, accent-stripped name matches `name` (regex, find) and does not match the reject list (unless the word is in `allow`). `expect: null` = the song is not on Spotify, so the correct outcome is no match.",
+  "reject": "\\b(live|karaoke|tribute|instrumental|cover|remix|acoustic|sped up|slowed|lullaby|8-bit|piano version|made famous)\\b",
+  "cases": [
+    {"id": "lang_en", "cat": "language", "lang": "en", "title": "Bohemian Rhapsody by Queen", "expect": {"artist": "Queen", "name": "^bohemian rhapsody\\b"}},
+    {"id": "lang_es", "cat": "language", "lang": "es", "title": "Despacito de Luis Fonsi", "expect": {"artist": "Luis Fonsi", "name": "^despacito\\b"}},
+    {"id": "lang_de", "cat": "language", "lang": "de", "title": "Atemlos durch die Nacht von Helene Fischer", "expect": {"artist": "Helene Fischer", "name": "^atemlos durch die nacht\\b"}},
+    {"id": "lang_fr", "cat": "language", "lang": "fr", "title": "La Vie en rose par Édith Piaf", "expect": {"artist": "Edith Piaf", "name": "^la vie en rose\\b"}},
+    {"id": "lang_it", "cat": "language", "lang": "it", "title": "Volare di Domenico Modugno", "expect": {"artist": "Domenico Modugno", "name": "volare|nel blu,? dipinto di blu"}},
+    {"id": "lang_nl", "cat": "language", "lang": "nl", "title": "Dromen zijn bedrog van Marco Borsato", "expect": {"artist": "Marco Borsato", "name": "^dromen zijn bedrog\\b"}},
+    {"id": "lang_pt", "cat": "language", "lang": "pt", "title": "Garota de Ipanema de Tom Jobim", "expect": {"artist": "Tom Jobim", "aliases": ["Antônio Carlos Jobim"], "name": "^garota de ipanema\\b"}, "note": "search string loses 'de' (pinned quirk)"},
+    {"id": "lang_pl", "cat": "language", "lang": "pl", "title": "Przez twe oczy zielone – Akcent", "expect": {"artist": "Akcent", "name": "^przez twe oczy zielone\\b"}},
+    {"id": "lang_ru", "cat": "language", "lang": "ru", "title": "Группа крови, Кино", "expect": {"artist": "Кино", "aliases": ["Kino"], "name": "^группа крови\\b"}},
+    {"id": "lang_ja", "cat": "language", "lang": "ja", "title": "夜に駆ける (YOASOBI)", "expect": {"artist": "YOASOBI", "name": "^夜に駆ける"}},
+
+    {"id": "remaster_wywh", "cat": "remaster", "lang": "en", "title": "Wish You Were Here by Pink Floyd", "expect": {"artist": "Pink Floyd", "name": "^wish you were here\\b"}},
+    {"id": "remaster_heyjude", "cat": "remaster", "lang": "en", "title": "Hey Jude by The Beatles", "expect": {"artist": "The Beatles", "name": "^hey jude\\b"}},
+    {"id": "remaster_paintitblack", "cat": "remaster", "lang": "en", "title": "Paint It, Black by The Rolling Stones", "expect": {"artist": "The Rolling Stones", "name": "^paint it,? black\\b"}},
+    {"id": "remaster_hotelcal", "cat": "remaster", "lang": "en", "title": "Hotel California by Eagles", "expect": {"artist": "Eagles", "name": "^hotel california\\b"}},
+
+    {"id": "feat_uptown", "cat": "feat", "lang": "en", "title": "Uptown Funk by Mark Ronson feat. Bruno Mars", "expect": {"artist": "Mark Ronson", "name": "^uptown funk\\b"}},
+    {"id": "feat_ampersand", "cat": "feat", "lang": "en", "title": "Despacito by Luis Fonsi & Daddy Yankee", "expect": {"artist": "Luis Fonsi", "name": "^despacito\\b"}},
+    {"id": "feat_stay", "cat": "feat", "lang": "en", "title": "Stay by The Kid LAROI & Justin Bieber", "expect": {"artist": "The Kid LAROI", "name": "^stay\\b"}},
+    {"id": "feat_empire", "cat": "feat", "lang": "en", "title": "Empire State of Mind by JAY-Z feat. Alicia Keys", "expect": {"artist": "JAY-Z", "name": "^empire state of mind\\b"}},
+
+    {"id": "radio_sandstorm", "cat": "radio edit", "lang": "en", "title": "Sandstorm by Darude", "expect": {"artist": "Darude", "name": "^sandstorm\\b"}},
+    {"id": "radio_blue", "cat": "radio edit", "lang": "en", "title": "Blue (Da Ba Dee) by Eiffel 65", "expect": {"artist": "Eiffel 65", "name": "^blue\\b"}},
+    {"id": "radio_levels", "cat": "radio edit", "lang": "en", "title": "Levels by Avicii", "expect": {"artist": "Avicii", "name": "^levels\\b"}},
+
+    {"id": "live_hotelcal", "cat": "live", "lang": "en", "title": "Hotel California (Live) by Eagles", "expect": {"artist": "Eagles", "name": "^hotel california\\b", "allow": "live"}, "note": "live version preferred; the studio version is accepted"},
+    {"id": "live_layla", "cat": "live", "lang": "en", "title": "Layla (Live Acoustic) by Eric Clapton", "expect": {"artist": "Eric Clapton", "name": "^layla\\b", "allow": "live|acoustic"}},
+
+    {"id": "accent_edith", "cat": "accents", "lang": "en", "title": "Non, je ne regrette rien by Edith Piaf", "expect": {"artist": "Edith Piaf", "name": "^non,? je ne regrette rien\\b"}},
+    {"id": "accent_beyonce", "cat": "accents", "lang": "en", "title": "Halo by Beyonce", "expect": {"artist": "Beyonce", "name": "^halo\\b"}},
+    {"id": "accent_corazon", "cat": "accents", "lang": "en", "title": "Corazon Espinado by Santana", "expect": {"artist": "Santana", "name": "^corazon espinado\\b"}},
+    {"id": "accent_francegall", "cat": "accents", "lang": "fr", "title": "Ella, elle l'a par France Gall", "expect": {"artist": "France Gall", "name": "^ella,? elle l'a\\b"}},
+
+    {"id": "cover_teenspirit", "cat": "tribute/cover", "lang": "en", "title": "Smells Like Teen Spirit by Nirvana", "expect": {"artist": "Nirvana", "name": "^smells like teen spirit\\b"}},
+    {"id": "cover_hallelujah", "cat": "tribute/cover", "lang": "en", "title": "Hallelujah by Leonard Cohen", "expect": {"artist": "Leonard Cohen", "name": "^hallelujah\\b"}},
+    {"id": "cover_hurt_cash", "cat": "tribute/cover", "lang": "en", "title": "Hurt by Johnny Cash", "expect": {"artist": "Johnny Cash", "name": "^hurt\\b"}},
+    {"id": "cover_hurt_nin", "cat": "tribute/cover", "lang": "en", "title": "Hurt by Nine Inch Nails", "expect": {"artist": "Nine Inch Nails", "name": "^hurt\\b"}},
+    {"id": "cover_smoothcriminal", "cat": "tribute/cover", "lang": "en", "title": "Smooth Criminal by Alien Ant Farm", "expect": {"artist": "Alien Ant Farm", "name": "^smooth criminal\\b"}},
+
+    {"id": "order_pl_reversed", "cat": "reordered", "lang": "pl", "title": "Akcent – Przez twe oczy zielone", "expect": {"artist": "Akcent", "name": "^przez twe oczy zielone\\b"}},
+    {"id": "order_ru_reversed", "cat": "reordered", "lang": "ru", "title": "Кино, Группа крови", "expect": {"artist": "Кино", "aliases": ["Kino"], "name": "^группа крови\\b"}},
+    {"id": "order_ja_reversed", "cat": "reordered", "lang": "ja", "title": "YOASOBI「夜に駆ける」", "expect": {"artist": "YOASOBI", "name": "^夜に駆ける"}},
+
+    {"id": "nonlatin_lemon", "cat": "non-Latin", "lang": "ja", "title": "Lemon (米津玄師)", "expect": {"artist": "米津玄師", "aliases": ["Kenshi Yonezu"], "name": "^lemon\\b"}},
+    {"id": "nonlatin_gurenge", "cat": "non-Latin", "lang": "ja", "title": "紅蓮華 (LiSA)", "expect": {"artist": "LiSA", "name": "^紅蓮華"}},
+    {"id": "nonlatin_zvezda", "cat": "non-Latin", "lang": "ru", "title": "Звезда по имени Солнце, Кино", "expect": {"artist": "Кино", "aliases": ["Kino"], "name": "^звезда по имени солнце\\b"}},
+
+    {"id": "none_nonsense", "cat": "not on Spotify", "lang": "en", "title": "Glorbnak Thrumple by Zxqv Vortlemeyer", "expect": null},
+    {"id": "none_garage", "cat": "not on Spotify", "lang": "en", "title": "Untitled Basement Demo 4 by The Quiet Neighbours Of Flat 2B", "expect": null}
+  ]
+}

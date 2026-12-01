@@ -1,0 +1,24 @@
+{
+  "about": "HELD-OUT set: written and recorded after the matcher code and threshold were frozen; never used for tuning. Same rules as cases.json.",
+  "reject": "\\b(live|karaoke|tribute|instrumental|cover|remix|acoustic|sped up|slowed|lullaby|8-bit|piano version|made famous)\\b",
+  "cases": [
+    {"id": "h_en_imagine", "cat": "remaster", "lang": "en", "title": "Imagine by John Lennon", "expect": {"artist": "John Lennon", "name": "^imagine\\b"}},
+    {"id": "h_en_billiejean", "cat": "language", "lang": "en", "title": "Billie Jean by Michael Jackson", "expect": {"artist": "Michael Jackson", "name": "^billie jean\\b"}},
+    {"id": "h_es_bamba", "cat": "tribute/cover", "lang": "es", "title": "La Bamba de Ritchie Valens", "expect": {"artist": "Ritchie Valens", "name": "^la bamba\\b"}},
+    {"id": "h_es_macarena", "cat": "accents", "lang": "es", "title": "Macarena de Los del Río", "expect": {"artist": "Los Del Rio", "name": "^macarena\\b"}},
+    {"id": "h_de_luftballons", "cat": "language", "lang": "de", "title": "99 Luftballons von Nena", "expect": {"artist": "Nena", "name": "^99 luftballons\\b"}},
+    {"id": "h_fr_stromae", "cat": "language", "lang": "fr", "title": "Alors on danse par Stromae", "expect": {"artist": "Stromae", "name": "^alors on danse\\b"}},
+    {"id": "h_it_azzurro", "cat": "language", "lang": "it", "title": "Azzurro di Adriano Celentano", "expect": {"artist": "Adriano Celentano", "name": "^azzurro\\b"}},
+    {"id": "h_feat_getlucky", "cat": "feat", "lang": "en", "title": "Get Lucky by Daft Punk feat. Pharrell Williams", "expect": {"artist": "Daft Punk", "name": "^get lucky\\b"}},
+    {"id": "h_remaster_satisfaction", "cat": "remaster", "lang": "en", "title": "(I Can't Get No) Satisfaction by The Rolling Stones", "expect": {"artist": "The Rolling Stones", "name": "satisfaction"}},
+    {"id": "h_cover_watchtower", "cat": "tribute/cover", "lang": "en", "title": "All Along the Watchtower by Jimi Hendrix", "expect": {"artist": "Jimi Hendrix", "aliases": ["The Jimi Hendrix Experience"], "name": "^all along the watchtower\\b"}},
+    {"id": "h_cover_respect", "cat": "tribute/cover", "lang": "en", "title": "Respect by Aretha Franklin", "expect": {"artist": "Aretha Franklin", "name": "^respect\\b"}},
+    {"id": "h_accent_hoppipolla", "cat": "accents", "lang": "en", "title": "Hoppipolla by Sigur Ros", "expect": {"artist": "Sigur Ros", "name": "^hoppipolla\\b"}},
+    {"id": "h_ru_kukushka", "cat": "non-Latin", "lang": "ru", "title": "Кукушка, Кино", "expect": {"artist": "Кино", "aliases": ["Kino"], "name": "^кукушка\\b"}},
+    {"id": "h_ja_pretender", "cat": "non-Latin", "lang": "ja", "title": "Pretender (Official髭男dism)", "expect": {"artist": "Official髭男dism", "aliases": ["Official HIGE DANDISM"], "name": "^pretender\\b"}},
+    {"id": "h_ko_springday", "cat": "non-Latin", "lang": "ko", "title": "봄날 (BTS)", "expect": {"artist": "BTS", "name": "봄날|spring day"}},
+    {"id": "h_live_nirvana", "cat": "live", "lang": "en", "title": "Where Did You Sleep Last Night (Live) by Nirvana", "expect": {"artist": "Nirvana", "name": "^where did you sleep last night\\b", "allow": "live"}},
+    {"id": "h_radio_wakemeup", "cat": "radio edit", "lang": "en", "title": "Wake Me Up by Avicii", "expect": {"artist": "Avicii", "name": "^wake me up\\b"}},
+    {"id": "h_none_nonsense", "cat": "not on Spotify", "lang": "en", "title": "Pzorvik Malnuth by The Zenfold Quarrimen", "expect": null}
+  ]
+}
