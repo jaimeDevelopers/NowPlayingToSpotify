@@ -69,6 +69,10 @@ data class FixState(
     val working: Boolean = false,
     val result: TrackCorrector.Result? = null,
     val lastPicked: SpotifyTrack? = null,
+    /** The user chose to keep an old track the app could not prove it added. */
+    val keptByUser: Boolean = false,
+    /** Waiting for "Remove anyway" / "Cancel". */
+    val askRemove: TrackCorrector.Unverified? = null,
 )
 
 class FixViewModel(private val container: AppContainer, private val songId: Int) : ViewModel() {
@@ -112,7 +116,32 @@ class FixViewModel(private val container: AppContainer, private val songId: Int)
         // App scope: leaving the screen must not cut the playlist change in half.
         container.appScope.launch {
             val result = container.corrector.correct(songId, track)
-            _state.update { it.copy(working = false, result = result, song = container.songs.findById(songId) ?: it.song) }
+            val ask = (result as? TrackCorrector.Result.Done)?.unverified
+            _state.update {
+                it.copy(working = false, result = result, askRemove = ask, keptByUser = false, song = container.songs.findById(songId) ?: it.song)
+            }
+        }
+    }
+
+    /** Default answer: keep the old track. */
+    fun keepOld() = _state.update { it.copy(askRemove = null, keptByUser = true) }
+
+    /** Only after the user tapped "Remove anyway". */
+    fun removeAnyway() {
+        val ask = _state.value.askRemove ?: return
+        val current = (_state.value.result as? TrackCorrector.Result.Done)?.newTrack.orEmpty()
+        _state.update { it.copy(askRemove = null, working = true) }
+        container.appScope.launch {
+            val removal = container.corrector.removeConfirmed(ask, current)
+            _state.update { s ->
+                val done = s.result as? TrackCorrector.Result.Done
+                val merged = if (removal is TrackCorrector.Result.Done && done != null) {
+                    done.copy(removal = removal.removal, unverified = null)
+                } else {
+                    removal
+                }
+                s.copy(working = false, result = merged)
+            }
         }
     }
 
@@ -185,6 +214,41 @@ fun FixSongScreen(songId: Int, onBack: () -> Unit) {
     }
 
     s.confirm?.let { track -> ConfirmDialog(s, track, vm) }
+    s.askRemove?.let { ask -> RemoveAnywayDialog(ask, vm) }
+}
+
+/**
+ * Asked only when the app cannot prove it added the old track. Cancel is the default: it is the
+ * prominent button, and dismissing (Back, tapping outside) also keeps the track.
+ */
+@Composable
+private fun RemoveAnywayDialog(ask: TrackCorrector.Unverified, vm: FixViewModel) {
+    AlertDialog(
+        onDismissRequest = vm::keepOld,
+        title = { Text(stringResource(R.string.fix_unverified_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(ask.track, style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.fix_unverified_body))
+                Text(
+                    stringResource(
+                        when (ask.why) {
+                            TrackCorrector.Unproven.NOT_ADDED_BY_APP -> R.string.fix_unverified_why_not_added
+                            TrackCorrector.Unproven.UNKNOWN_ORIGIN -> R.string.fix_unverified_why_unknown
+                            TrackCorrector.Unproven.ADDED_BY_SOMEONE_ELSE -> R.string.fix_unverified_why_someone_else
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = { Button(onClick = vm::keepOld, modifier = Modifier.testTag(TAG_KEEP)) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = {
+            TextButton(onClick = vm::removeAnyway, modifier = Modifier.testTag(TAG_REMOVE_ANYWAY)) {
+                Text(stringResource(R.string.fix_remove_anyway), color = MaterialTheme.colorScheme.error)
+            }
+        },
+    )
 }
 
 @Composable
@@ -198,7 +262,7 @@ private fun Status(s: FixState, vm: FixViewModel) {
                 CircularProgressIndicator(Modifier.size(24.dp))
                 Text(stringResource(R.string.fix_working), Modifier.padding(start = 12.dp))
             }
-            s.result != null -> ResultText(s.result, vm)
+            s.result != null -> ResultText(s.result, s.keptByUser, vm)
             s.searching -> CircularProgressIndicator(Modifier.size(24.dp))
             s.searchError != null -> Text(stringResource(failureText(s.searchError)), color = MaterialTheme.colorScheme.error)
             s.searched && s.results.isEmpty() -> Text(stringResource(R.string.fix_no_results))
@@ -208,12 +272,13 @@ private fun Status(s: FixState, vm: FixViewModel) {
 }
 
 @Composable
-private fun ResultText(result: TrackCorrector.Result, vm: FixViewModel) {
+private fun ResultText(result: TrackCorrector.Result, keptByUser: Boolean, vm: FixViewModel) {
     when (result) {
         is TrackCorrector.Result.Done -> {
             Text(stringResource(R.string.fix_done_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(if (result.added) R.string.fix_done_added else R.string.fix_done_already, result.newTrack))
-            removalText(result.removal)?.let { Text(stringResource(it, result.oldTrack.orEmpty())) }
+            val removal = if (keptByUser && result.removal == Removal.NEEDS_CONFIRMATION) R.string.fix_kept_by_you else removalText(result.removal)
+            removal?.let { Text(stringResource(it, result.oldTrack.orEmpty())) }
         }
         is TrackCorrector.Result.Failed -> {
             val step = when (result.step) {
@@ -231,11 +296,9 @@ private fun ResultText(result: TrackCorrector.Result, vm: FixViewModel) {
 
 private fun removalText(r: Removal): Int? = when (r) {
     Removal.REMOVED -> R.string.fix_removed
-    Removal.KEPT_NOT_ADDED_BY_APP -> R.string.fix_kept_not_added
-    Removal.KEPT_UNKNOWN_ORIGIN -> R.string.fix_kept_unknown
     Removal.KEPT_DUPLICATES -> R.string.fix_kept_duplicates
-    Removal.KEPT_ADDED_BY_SOMEONE_ELSE -> R.string.fix_kept_someone_else
     Removal.NOT_IN_PLAYLIST -> R.string.fix_not_in_playlist
+    Removal.NEEDS_CONFIRMATION -> R.string.fix_waiting_for_you
     Removal.NOTHING_TO_REMOVE, Removal.SAME_TRACK -> null
 }
 
@@ -270,3 +333,5 @@ private fun ConfirmDialog(s: FixState, track: SpotifyTrack, vm: FixViewModel) {
 private const val MAX_RESULTS = 50
 const val TAG_FIX_LIST = "fix_list"
 const val TAG_FIX_QUERY = "fix_query"
+const val TAG_KEEP = "fix_keep_old"
+const val TAG_REMOVE_ANYWAY = "fix_remove_anyway"

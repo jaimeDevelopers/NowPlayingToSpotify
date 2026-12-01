@@ -121,33 +121,76 @@ class TrackCorrectorTest {
         assertEquals("Right Song by Right Artist", songs.corrections.single().nowPlayingTitle)
     }
 
-    private fun assertKept(addedByApp: Boolean?, trackId: String?, expected: Removal, vararg entries: String) = runBlocking {
+    /** Correction with an old track the app must NOT remove on its own: no DELETE may be sent. */
+    private fun correctWithoutDelete(addedByApp: Boolean?, trackId: String?, vararg entries: String): Result.Done = runBlocking {
         row(addedByApp, trackId)
         enqueueReads(*entries)
         server.enqueue(json("""{"snapshot_id":"s1"}""", code = 201)) // add
         val result = corrector.correct(1, picked) as Result.Done
-        assertEquals(expected, result.removal)
         assertTrue(result.added)
         repeat(3) { take() } // me, items, add
-        assertEquals("no DELETE may be sent", 3, server.requestCount)
+        assertEquals("no DELETE may be sent without confirmation", 3, server.requestCount)
+        result
     }
 
     @Test
-    fun syncedOrLinkedRowsAreNeverRemoved() = assertKept(false, "old", Removal.KEPT_NOT_ADDED_BY_APP, entry("old"))
+    fun syncedRowsAskBeforeRemoving() {
+        val r = correctWithoutDelete(false, "old", entry("old"))
+        assertEquals(Removal.NEEDS_CONFIRMATION, r.removal)
+        assertEquals(TrackCorrector.Unverified(TrackCorrector.Unproven.NOT_ADDED_BY_APP, "old", "Wrong Song by: Wrong Artist"), r.unverified)
+    }
 
     @Test
-    fun rowsFromBefore51AreNeverRemoved() = assertKept(null, null, Removal.KEPT_UNKNOWN_ORIGIN, entry("old"))
+    fun rowsWithoutTrackIdAreFoundByNameAndAskBeforeRemoving() {
+        val r = correctWithoutDelete(null, null, entry("other"), """{"added_at":"x","added_by":{"id":"me"},"item":{"id":"legacy","name":"Wrong Song","type":"track","artists":[{"name":"Wrong Artist"}]}}""")
+        assertEquals(Removal.NEEDS_CONFIRMATION, r.removal)
+        assertEquals(TrackCorrector.Unverified(TrackCorrector.Unproven.UNKNOWN_ORIGIN, "legacy", "Wrong Song by: Wrong Artist"), r.unverified)
+    }
 
     @Test
-    fun duplicatesAreNeverRemovedBecauseEveryCopyWouldGo() =
-        assertKept(true, "old", Removal.KEPT_DUPLICATES, entry("old"), entry("old", addedBy = "me"))
+    fun aCopyAddedBySomeoneElseAsksEvenIfThisAppAddedTheRow() {
+        val r = correctWithoutDelete(true, "old", entry("old", addedBy = "friend"))
+        assertEquals(Removal.NEEDS_CONFIRMATION, r.removal)
+        assertEquals(TrackCorrector.Unproven.ADDED_BY_SOMEONE_ELSE, r.unverified?.why)
+    }
 
     @Test
-    fun aCopyAddedBySomeoneElseIsNeverRemoved() =
-        assertKept(true, "old", Removal.KEPT_ADDED_BY_SOMEONE_ELSE, entry("old", addedBy = "friend"))
+    fun duplicatesAreNeverRemovedBecauseEveryCopyWouldGo() {
+        val r = correctWithoutDelete(true, "old", entry("old"), entry("old"))
+        assertEquals(Removal.KEPT_DUPLICATES, r.removal)
+        assertNull(r.unverified)
+    }
 
     @Test
-    fun oldTrackAlreadyGone() = assertKept(true, "old", Removal.NOT_IN_PLAYLIST, entry("other"))
+    fun oldTrackAlreadyGone() {
+        assertEquals(Removal.NOT_IN_PLAYLIST, correctWithoutDelete(true, "old", entry("other")).removal)
+    }
+
+    @Test
+    fun removalHappensOnlyAfterExplicitConfirmation() = runBlocking {
+        val ask = requireNotNull(correctWithoutDelete(false, "old", entry("old")).unverified)
+        // User tapped "Remove anyway": the playlist is read again, then removed.
+        server.enqueue(playlist(entry("old"), entry("new")))
+        server.enqueue(json("""{"snapshot_id":"s5"}"""))
+        server.enqueue(json("""{"snapshot_id":"s6"}"""))
+        val r = corrector.removeConfirmed(ask, "Right Song by: Right Artist") as Result.Done
+        assertEquals(Removal.REMOVED, r.removal)
+        assertEquals("/v1/playlists/pl/items", take().url.encodedPath)
+        take() // snapshot
+        val delete = take()
+        assertEquals("DELETE", delete.method)
+        assertEquals("""{"items":[{"uri":"spotify:track:old"}],"snapshot_id":"s5"}""", delete.body!!.utf8())
+    }
+
+    @Test
+    fun confirmedRemovalStillRefusesDuplicatesThatAppearedMeanwhile() = runBlocking {
+        val ask = requireNotNull(correctWithoutDelete(false, "old", entry("old")).unverified)
+        server.enqueue(playlist(entry("old"), entry("old")))
+        val r = corrector.removeConfirmed(ask, "x") as Result.Done
+        assertEquals(Removal.KEPT_DUPLICATES, r.removal)
+        take()
+        assertEquals(4, server.requestCount) // only the re-read
+    }
 
     @Test
     fun notFoundRowsHaveNothingToRemove() = runBlocking {
@@ -269,7 +312,7 @@ class TrackCorrectorTest {
         songs.rows += Song(1, RecognitionFlow.NOT_DETECTED, "Wrong Song by: Wrong Artist", "", RecognitionFlow.SYNCED_INFO, "old", false)
         enqueueReads(entry("old"))
         server.enqueue(json("""{"snapshot_id":"s1"}""", code = 201))
-        assertEquals(Removal.KEPT_NOT_ADDED_BY_APP, (corrector.correct(1, picked) as Result.Done).removal)
+        assertEquals(Removal.NEEDS_CONFIRMATION, (corrector.correct(1, picked) as Result.Done).removal)
         assertNull(songs.findCorrection(RecognitionFlow.NOT_DETECTED))
     }
 }

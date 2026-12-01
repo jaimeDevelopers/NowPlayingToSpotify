@@ -13,11 +13,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
- * Upgrade path 1 -> 2 on a database created exactly like a v4.x / 5.x install left it (the v1 table,
- * Room's master table with the v1 identity hash, user_version 1). Room must run the auto-migration
- * (not fall back to a destructive rebuild) and keep every row.
+ * Upgrade paths 1 -> 3 and 2 -> 3 on databases built exactly like real installs left them (the
+ * tables, Room's master table with that version's identity hash, user_version). Every column of every
+ * row is compared before and after: nothing may be lost or changed, new columns must be NULL, and Room
+ * must run the auto-migrations (there is no destructive fallback anywhere).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -25,88 +27,149 @@ class SongDatabaseMigrationTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val name = "migration-test.db"
+    private val v1Columns = listOf("id", "nowPlayingSong", "streamingSong", "date", "infoSearch")
+    private val v2Columns = v1Columns + listOf("spotifyTrackId", "addedByApp")
 
     @Before
-    fun createVersion1Database() {
+    @After
+    fun clean() {
         context.deleteDatabase(name)
+    }
+
+    /** Realistic rows as 4.x / 5.1 stored them (all text columns nullable in the Java entity). */
+    private val v1Rows = listOf(
+        listOf(1, "Bohemian Rhapsody by Queen", "Bohemian Rhapsody by: Queen", "2026-12-01 09:41:21",
+            "My search 10: Bohemian Rhapsody Queen.\n\n*Score: 1.0000 (song 1.0000, artist 1.0000)\nStream: Bohemian Rhapsody by: Queen with a popularity 89\nGoogle: Bohemian Rhapsody by Queen"),
+        listOf(2, "Not detected", "The River by: Bruce Springsteen", "2026-12-01T07:09:00Z", "No searched yet by your music app"),
+        listOf(3, "Glorbnak Thrumple by Zxqv Vortlemeyer", "Fail to search this song", "2026-12-01 10:50:52", "My search 10: Glorbnak Thrumple Zxqv Vortlemeyer."),
+        listOf(4, "Группа крови, Кино", "Группа крови by: Kino", "2025-05-04 22:10:00", "My search 10: Группа крови Кино."),
+        listOf(5, "夜に駆ける (YOASOBI)", "夜に駆ける by: YOASOBI", "2025-06-01 08:00:00", null),
+        listOf(6, "100% Pure Love_ by Crystal \"Waters\" 🎶", "100% Pure Love by: Crystal Waters", "", "it's \"quoted\""),
+        listOf(7, null, null, null, null),
+    )
+
+    /** Rows written after the track-ID change: every combination of track ID and added-by-app. */
+    private val v2Rows = listOf(
+        listOf(10, "Sympathique by Pink Martini", "Sympathique (Je ne veux pas travailler) by: Pink Martini", "2026-12-01 11:00:37", "My search 10: Sympathique Pink Martini.", "1sKpay0q1lsH8RgafNzdI1", 1),
+        listOf(11, "Not detected", "Chandelier by: Sia", "2026-12-01T05:32:39Z", "No searched yet by your music app", "4VrWlk8IQxevMvERoX08iC", 0),
+        listOf(12, "Song (Radio Edit) by Artist", "Song by: Artist", "2026-12-01 12:00:00", "info", "4VrWlk8IQxevMvERoX08iD", 0),
+        listOf(13, "Old title by Old Artist", "Old by: Artist", "2024-01-01 00:00:00", "My search 10: Old Artist.", null, null),
+        listOf(14, "Unknown by Nobody", "Fail to search this song", "2026-12-01 10:00:00", "My search 10: Unknown Nobody.", null, 0),
+        listOf(15, null, null, null, null, null, null),
+    )
+
+    private fun create(version: Int, hash: String, ddl: String, columns: List<String>, rows: List<List<Any?>>) {
         val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null)
-        db.execSQL(
+        db.execSQL(ddl)
+        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '$hash')")
+        val placeholders = columns.joinToString { "?" }
+        rows.forEach { db.execSQL("INSERT INTO Song_table (${columns.joinToString()}) VALUES ($placeholders)", it.toTypedArray()) }
+        db.version = version
+        db.close()
+    }
+
+    /** Every column of every row, read with plain SQL (not through Room). */
+    private fun snapshot(columns: List<String>): List<List<Any?>> {
+        val db = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            return db.rawQuery("SELECT ${columns.joinToString()} FROM Song_table ORDER BY id", null).use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        add(columns.indices.map { i -> if (c.isNull(i)) null else if (columns[i] in listOf("id", "addedByApp")) c.getInt(i) else c.getString(i) })
+                    }
+                }
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun scalar(sql: String): String? {
+        val db = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            return db.rawQuery(sql, null).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null }
+        } finally {
+            db.close()
+        }
+    }
+
+    /** Opens with the CURRENT Room database (runs the auto-migrations) and touches it. */
+    private fun openWithRoom(check: suspend (SongDatabase) -> Unit = {}) = runBlocking {
+        val room = Room.databaseBuilder(context, SongDatabase::class.java, name).allowMainThreadQueries().build()
+        try {
+            room.openHelper.writableDatabase // forces open + migration
+            check(room)
+        } finally {
+            room.close()
+        }
+    }
+
+    private fun schemaHash(version: Int): String {
+        val json = File("schemas/${SongDatabase::class.java.name}/$version.json").readText()
+        return requireNotNull(Regex("\"identityHash\": \"([0-9a-f]+)\"").find(json)).groupValues[1]
+    }
+
+    @Test
+    fun version1To3KeepsEveryRowAndValue() {
+        create(
+            1, "1d6502570b17069612caed84e6f2aa3c",
             "CREATE TABLE IF NOT EXISTS `Song_table` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                 "`nowPlayingSong` TEXT, `streamingSong` TEXT, `date` TEXT, `infoSearch` TEXT)",
+            v1Columns, v1Rows,
         )
-        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
-        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1d6502570b17069612caed84e6f2aa3c')")
-        db.execSQL(
-            "INSERT INTO Song_table (nowPlayingSong, streamingSong, date, infoSearch) VALUES " +
-                "('Song by Artist', 'Song by: Artist', '2026-01-01 10:00:00', 'My search 10: Song Artist.'), " +
-                "('Not detected', 'Other by: Band', '2026-01-01T09:00:00Z', 'No searched yet by your music app')",
-        )
-        db.version = 1
-        db.close()
+        val before = snapshot(v1Columns)
+        assertEquals(v1Rows, before)
+
+        openWithRoom { room ->
+            // Lookups behave as before (LIKE, case-insensitive ASCII) on migrated rows.
+            assertEquals("Bohemian Rhapsody by: Queen", room.songDao().findByNowPlaying("bohemian rhapsody by queen")?.streamingName)
+            assertNull(room.correctionDao().find("Bohemian Rhapsody by Queen"))
+        }
+
+        assertEquals("3", scalar("PRAGMA user_version"))
+        assertEquals(schemaHash(3), scalar("SELECT identity_hash FROM room_master_table WHERE id = 42"))
+        assertEquals("nothing lost or changed", before, snapshot(v1Columns))
+        assertEquals("new columns are NULL (unknown) on old rows", before.map { it + listOf(null, null) }, snapshot(v2Columns))
+        assertEquals("0", scalar("SELECT COUNT(*) FROM corrections"))
     }
 
-    /** An install with schema v2 (track-ID dedup, before corrections existed) upgrades to v3 keeping its rows. */
     @Test
-    fun version2RowsSurviveTheUpgradeToVersion3() = runBlocking {
-        context.deleteDatabase(name)
-        val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null)
-        db.execSQL(
+    fun version2To3KeepsEveryRowValueTrackIdAndAddedByAppFlag() {
+        create(
+            2, schemaHash(2),
             "CREATE TABLE IF NOT EXISTS `Song_table` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `nowPlayingSong` TEXT, " +
                 "`streamingSong` TEXT, `date` TEXT, `infoSearch` TEXT, `spotifyTrackId` TEXT, `addedByApp` INTEGER)",
+            v2Columns, v1Rows.map { it + listOf(null, null) } + v2Rows,
         )
-        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
-        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '541e0f9b87bc5aaa401ae5d3fbd9a6dc')")
-        db.execSQL("INSERT INTO Song_table (nowPlayingSong, streamingSong, date, infoSearch, spotifyTrackId, addedByApp) VALUES ('T', 'T by: A', 'd', 'i', 'id1', 1)")
-        db.version = 2
-        db.close()
+        val before = snapshot(v2Columns)
+        assertEquals(13, before.size)
 
-        val room = Room.databaseBuilder(context, SongDatabase::class.java, name).allowMainThreadQueries().build()
-        try {
-            val song = requireNotNull(room.songDao().findByTrackId("id1"))
-            assertEquals(true, song.addedByApp)
-            assertNull(room.correctionDao().find("T"))
-        } finally {
-            room.close()
+        openWithRoom { room ->
+            val sympathique = requireNotNull(room.songDao().findByTrackId("1sKpay0q1lsH8RgafNzdI1"))
+            assertEquals(true, sympathique.addedByApp)
+            assertEquals(false, room.songDao().findByTrackId("4VrWlk8IQxevMvERoX08iC")?.addedByApp)
+            assertNull(room.songDao().findByNowPlaying("Old title by Old Artist")?.addedByApp)
         }
-    }
 
-    @After
-    fun cleanUp() {
-        context.deleteDatabase(name)
+        assertEquals("3", scalar("PRAGMA user_version"))
+        assertEquals(schemaHash(3), scalar("SELECT identity_hash FROM room_master_table WHERE id = 42"))
+        assertEquals("nothing lost or changed", before, snapshot(v2Columns))
+        assertEquals("0", scalar("SELECT COUNT(*) FROM corrections"))
     }
 
     @Test
-    fun version1RowsSurviveTheUpgradeWithNullNewColumns() = runBlocking {
-        val room = Room.databaseBuilder(context, SongDatabase::class.java, name).allowMainThreadQueries().build()
-        try {
-            val dao = room.songDao()
-            val song = requireNotNull(dao.findByNowPlaying("Song by Artist"))
-            assertEquals("Song by: Artist", song.streamingName)
-            assertEquals("2026-01-01 10:00:00", song.date)
-            assertEquals("My search 10: Song Artist.", song.infoSearch)
-            assertNull(song.spotifyTrackId)
-            assertNull(song.addedByApp) // unknown for old rows: never treated as "added by this app"
-            assertEquals("Other by: Band", dao.findByNowPlaying("Not detected")?.streamingName)
-
-            // The new columns are usable after the upgrade.
-            dao.insert(Song(nowPlayingSong = "New by Artist", streamingName = "New by: Artist", date = "d", infoSearch = null, spotifyTrackId = "t1", addedByApp = true))
-            val added = requireNotNull(dao.findByTrackId("t1"))
-            assertEquals("New by Artist", added.nowPlayingSong)
-            assertEquals(true, added.addedByApp)
-
-            // v3: the corrections table exists and matches titles case-insensitively.
+    fun correctionsTableWorksAfterTheUpgrade() {
+        create(
+            1, "1d6502570b17069612caed84e6f2aa3c",
+            "CREATE TABLE IF NOT EXISTS `Song_table` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`nowPlayingSong` TEXT, `streamingSong` TEXT, `date` TEXT, `infoSearch` TEXT)",
+            v1Columns, v1Rows,
+        )
+        openWithRoom { room ->
             room.correctionDao().save(Correction("Song by Artist", "t9", "Right", "A${Correction.ARTIST_SEPARATOR}B", 1L))
             assertEquals(listOf("A", "B"), room.correctionDao().find("SONG BY ARTIST")?.artistNames)
-            assertNull(room.correctionDao().find("Song by Artis%"))
-        } finally {
-            room.close()
-        }
-        val raw = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READONLY)
-        try {
-            assertEquals(3, raw.version)
-            raw.rawQuery("SELECT COUNT(*) FROM Song_table", null).use { c -> c.moveToFirst(); assertEquals(3, c.getInt(0)) }
-        } finally {
-            raw.close()
+            assertNull(room.correctionDao().find("Song by Artis%")) // no LIKE wildcards
         }
     }
 }
