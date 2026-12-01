@@ -28,8 +28,8 @@ android {
         applicationId = "com.jaime.addtracksspotifynowplaying"
         minSdk = 30
         targetSdk = 37
-        versionCode = 37
-        versionName = "5.0.0"
+        versionCode = 50
+        versionName = "5.1.0"
         buildConfigField("String", "SPOTIFY_CLIENT_SECRET", "\"$spotifyClientSecret\"")
     }
 

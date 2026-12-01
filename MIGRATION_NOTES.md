@@ -115,7 +115,7 @@ Pre-existing quirks deliberately preserved (tests named `quirk…`):
 | targetSdk | 31 | **37** (Android 17, stable since 2026-06-16) |
 | minSdk | 30 | 30 (unchanged) |
 | Java | 1.8 | 17 |
-| versionCode / versionName | 36 / 4.1.0 | **37 / 5.0.0** |
+| versionCode / versionName | 36 / 4.1.0 | **50 / 5.1.0** (must exceed the sideloaded 42 / 5.0.3 and every Play upload) |
 
 Google Play requires targetSdk ≥ 36 for new apps and updates since 2026-08-31 and allows 37.
 applicationId unchanged. There is no signing config in Gradle (nothing changed); `assembleRelease` produces an unsigned APK as before.
@@ -204,7 +204,7 @@ Install the release build **over the 4.1.0 Play build** (same signing key) to te
 4. **pl / ru / ja separators**: the brief lists them, but the code never had them (old commit 57df6c5 had `pl " - "`, `ru " , "`). These languages go through punctuation stripping, which already turns `Song – Artist`, `Song, Artist`, `Song (Artist)` into `Song Artist`. Want explicit entries anyway?
 5. **Search window**: 50 results per query (5 requests) vs. the original 200. Raise it at the cost of more requests per song?
 6. **No-separator quirk**: a supported-language title without the separator is searched as an empty string (always fails). Search the full title instead?
-7. **Versioning**: I used 5.0.0 / 37. Change it if you prefer 4.2.0.
+7. **Versioning**: now 50 / 5.1.0. Check Play Console → Release → App bundle explorer for the highest uploaded versionCode and raise it if needed.
 
 ## Optional / skipped
 - Themed (monochrome) launcher icon and de-duplicated round-icon PNGs (the lint warnings) — needs a design asset.
