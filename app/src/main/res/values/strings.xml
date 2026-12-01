@@ -18,7 +18,6 @@
     <string name="action_open_access">Open notification access</string>
     <string name="action_detect">Detect Now Playing</string>
     <string name="action_phone_settings">Phone settings</string>
-    <string name="action_fix">Fix</string>
 
     <!-- Home -->
     <string name="settings">Settings</string>
@@ -38,8 +37,6 @@
     <string name="status_no_now_playing_body">This app adds the songs recognized by Pixel\'s Now Playing feature (Pixel 2 and newer). Without it no songs can be detected. If this is a Pixel with Now Playing turned on, this message disappears after the first recognized song.</string>
     <string name="status_waiting_title">Waiting for Now Playing</string>
     <string name="status_waiting_body">No Now Playing notification has arrived yet. Turn on Now Playing in your phone settings (search for \"Now Playing\"), or let the app look for it.</string>
-    <string name="status_unmatched_title">Now Playing found on a different channel</string>
-    <string name="status_unmatched_body">We see notifications from Now Playing that don\'t match the detection rules, so their songs are not added yet. Tap Fix to choose the right one.</string>
     <string name="status_battery_title">Optional: battery usage</string>
     <string name="status_battery_body">If songs are missed while the screen is off, your phone may be stopping the app in the background. Allowing unrestricted battery use can help.</string>
     <string name="status_battery_action">Battery settings</string>
@@ -256,4 +253,8 @@
     <string name="fix_error_no_playlist">Synchronize your playlist first.</string>
     <string name="fix_error_song_missing">This song is no longer in the history.</string>
     <string name="fix_retry">Retry</string>
+    <string name="review_title">New Now Playing notification type detected – Review</string>
+    <string name="review_body">%1$s posted a notification on a channel this app does not use yet (%2$s). Example: “%3$s”. If this is the song Now Playing shows, use it and those songs will be added. Nothing is added until you confirm.</string>
+    <string name="review_use">Use it</string>
+    <string name="review_not_song">Not a song</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.ui.home
 
+import com.jaime.addtracksspotifynowplaying.core.ReviewCandidate
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
@@ -27,8 +28,12 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     val settings: StateFlow<Settings?> = container.settings.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun dismissUnmatched(channels: Set<String>) {
-        viewModelScope.launch { container.settings.dismissUnmatched(channels) }
+    fun acceptReview(candidate: ReviewCandidate) {
+        viewModelScope.launch { container.settings.acceptReviewCandidate(candidate) }
+    }
+
+    fun dismissReview(candidate: ReviewCandidate) {
+        viewModelScope.launch { container.settings.dismissReviewCandidate(candidate) }
     }
 
     fun dismissBatteryHint() {

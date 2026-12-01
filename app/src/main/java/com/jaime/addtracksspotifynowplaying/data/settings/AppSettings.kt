@@ -1,5 +1,7 @@
 package com.jaime.addtracksspotifynowplaying.data.settings
 
+import com.jaime.addtracksspotifynowplaying.core.ReviewCandidate
+import kotlinx.serialization.json.Json
 import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -53,25 +55,20 @@ data class Settings(
     val unmatchedDismissed: Set<String>,
     /** Epoch millis of the last successful playlist sync; null = never (or before 5.1). */
     val lastSyncAt: Long?,
+    /** New notification types from an accepted package waiting for the user's review (masked). */
+    val reviewCandidates: List<ReviewCandidate> = emptyList(),
+    /** "package / channel (format)" of the last accepted Now Playing notification (ids only). */
+    val lastMatch: String? = null,
+    /** "package / channel (reason)" of the last rejected notification of an accepted package. */
+    val lastRejected: String? = null,
 )
-
-/**
- * Channels to suggest fixing ("Now Playing found on a different channel"): only after notifications
- * from an accepted package kept arriving on unaccepted channels for [UNMATCHED_GRACE_MS] with no match
- * since, minus the ones the user dismissed.
- */
-fun Settings.channelsToSuggest(now: Long): Set<String> {
-    val since = unmatchedSince ?: return emptySet()
-    if (now - since < UNMATCHED_GRACE_MS) return emptySet()
-    val seen = nowPlayingSeenAt
-    if (seen != null && seen >= since) return emptySet()
-    return unmatchedChannels - unmatchedDismissed
-}
 
 /** 2 = the standalone Now Playing app package was added (2026). */
 const val DETECTION_DEFAULTS_VERSION = 2
 
-const val UNMATCHED_GRACE_MS = 10 * 60 * 1000L
+const val MAX_REVIEW_CANDIDATES = 5
+
+private val ReviewJson = Json { ignoreUnknownKeys = true }
 
 /** Access/refresh token storage used by the HTTP layer. */
 interface TokenStore {
@@ -107,6 +104,9 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
             unmatchedSince = p[Keys.NP_UNMATCHED_SINCE],
             unmatchedDismissed = p[Keys.NP_UNMATCHED_DISMISSED] ?: emptySet(),
             lastSyncAt = p[Keys.LAST_SYNC_AT],
+            reviewCandidates = p[Keys.NP_REVIEW]?.let { runCatching { ReviewJson.decodeFromString<List<ReviewCandidate>>(it) }.getOrNull() }.orEmpty(),
+            lastMatch = p[Keys.NP_LAST_MATCH],
+            lastRejected = p[Keys.NP_LAST_REJECTED],
         )
     }
 
@@ -210,6 +210,43 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         }
     }
 
+    /** Adds a type to review unless its channel was dismissed, is already accepted or already listed. */
+    suspend fun addReviewCandidate(candidate: ReviewCandidate) {
+        store.edit { p ->
+            val dismissed = p[Keys.NP_UNMATCHED_DISMISSED] ?: emptySet()
+            val channels = p[Keys.NP_CHANNELS] ?: DetectionConfig.DEFAULT.channels
+            if (dismissed.any { it.equals(candidate.channelId, ignoreCase = true) }) return@edit
+            if (channels.any { it.equals(candidate.channelId, ignoreCase = true) }) return@edit
+            val current = p[Keys.NP_REVIEW]?.let { runCatching { ReviewJson.decodeFromString<List<ReviewCandidate>>(it) }.getOrNull() }.orEmpty()
+            if (current.any { it.packageName == candidate.packageName && it.channelId == candidate.channelId }) return@edit
+            p[Keys.NP_REVIEW] = ReviewJson.encodeToString((current + candidate).takeLast(MAX_REVIEW_CANDIDATES))
+        }
+    }
+
+    /** One tap: accept this package + channel as Now Playing songs. */
+    suspend fun acceptReviewCandidate(candidate: ReviewCandidate) {
+        acceptDetected(candidate.packageName, candidate.channelId)
+        removeReviewCandidate(candidate)
+    }
+
+    /** "Not a song": never ask again for this channel. */
+    suspend fun dismissReviewCandidate(candidate: ReviewCandidate) {
+        dismissUnmatched(setOf(candidate.channelId))
+        removeReviewCandidate(candidate)
+    }
+
+    private suspend fun removeReviewCandidate(candidate: ReviewCandidate) {
+        store.edit { p ->
+            val current = p[Keys.NP_REVIEW]?.let { runCatching { ReviewJson.decodeFromString<List<ReviewCandidate>>(it) }.getOrNull() }.orEmpty()
+            val rest = current.filterNot { it.packageName == candidate.packageName && it.channelId == candidate.channelId }
+            if (rest.isEmpty()) p.remove(Keys.NP_REVIEW) else p[Keys.NP_REVIEW] = ReviewJson.encodeToString(rest)
+        }
+    }
+
+    suspend fun setLastMatch(value: String) = store.edit { it[Keys.NP_LAST_MATCH] = value }
+
+    suspend fun setLastRejected(value: String) = store.edit { it[Keys.NP_LAST_REJECTED] = value }
+
     suspend fun dismissUnmatched(channels: Set<String>) {
         store.edit { it[Keys.NP_UNMATCHED_DISMISSED] = (it[Keys.NP_UNMATCHED_DISMISSED] ?: emptySet()) + channels }
     }
@@ -276,6 +313,11 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         val NP_UNMATCHED = stringSetPreferencesKey("np_unmatched_channels")
         val NP_UNMATCHED_SINCE = longPreferencesKey("np_unmatched_since")
         val NP_UNMATCHED_DISMISSED = stringSetPreferencesKey("np_unmatched_dismissed")
+
+        /** Additive (2026): JSON list of [ReviewCandidate] (masked), and ids of the last match/rejection. */
+        val NP_REVIEW = stringPreferencesKey("np_review_candidates")
+        val NP_LAST_MATCH = stringPreferencesKey("np_last_match")
+        val NP_LAST_REJECTED = stringPreferencesKey("np_last_rejected")
 
         /** Additive: which default-package upgrades were applied to a stored package list. */
         val NP_DEFAULTS_VERSION = intPreferencesKey("np_defaults_version")

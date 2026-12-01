@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.ui.home
 
+import com.jaime.addtracksspotifynowplaying.core.ReviewCandidate
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
@@ -68,7 +69,6 @@ import androidx.window.layout.FoldingFeature
 import com.jaime.addtracksspotifynowplaying.R
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
 import com.jaime.addtracksspotifynowplaying.data.db.Song
-import com.jaime.addtracksspotifynowplaying.data.settings.channelsToSuggest
 import com.jaime.addtracksspotifynowplaying.ui.DeviceStatus
 import com.jaime.addtracksspotifynowplaying.ui.ManualInstructionsDialog
 import com.jaime.addtracksspotifynowplaying.ui.NoticeCard
@@ -115,7 +115,7 @@ fun HomeScreen(
             status = status,
             spotifyConnected = s?.spotifyEnabled ?: true,
             nowPlayingSeen = s?.nowPlayingSeenAt != null,
-            unmatched = s?.channelsToSuggest(System.currentTimeMillis()).orEmpty(),
+            review = s?.reviewCandidates?.firstOrNull(),
             batteryHintDismissed = s?.batteryHintDismissed ?: true,
             onOpenAccess = { if (!context.openNotificationAccess()) manualText = R.string.manual_listener },
             onOpenOnboarding = onOpenOnboarding,
@@ -123,7 +123,8 @@ fun HomeScreen(
             onOpenPhoneSettings = {
                 if (!context.startActivitySafely(Intent(Settings.ACTION_SETTINGS))) manualText = R.string.manual_settings
             },
-            onDismissUnmatched = viewModel::dismissUnmatched,
+            onUseReview = viewModel::acceptReview,
+            onDismissReview = viewModel::dismissReview,
             onOpenBattery = { if (!context.openBatterySettings()) manualText = R.string.manual_battery },
             onDismissBattery = viewModel::dismissBatteryHint,
         )
@@ -202,13 +203,14 @@ private fun LazyListScope.statusNotices(
     status: DeviceStatus,
     spotifyConnected: Boolean,
     nowPlayingSeen: Boolean,
-    unmatched: Set<String>,
+    review: ReviewCandidate?,
     batteryHintDismissed: Boolean,
     onOpenAccess: () -> Unit,
     onOpenOnboarding: () -> Unit,
     onOpenDetect: () -> Unit,
     onOpenPhoneSettings: () -> Unit,
-    onDismissUnmatched: (Set<String>) -> Unit,
+    onUseReview: (ReviewCandidate) -> Unit,
+    onDismissReview: (ReviewCandidate) -> Unit,
     onOpenBattery: () -> Unit,
     onDismissBattery: () -> Unit,
 ) {
@@ -226,14 +228,16 @@ private fun LazyListScope.statusNotices(
         }
     }
     when {
-        unmatched.isNotEmpty() -> item(key = "unmatched") {
+        review != null -> item(key = "review") {
+            // Shown right away: a notification from a Now Playing package on a channel the rules do
+            // not accept yet (e.g. the format Google restored in 2026). One tap adds the rule.
             NoticeCard(
-                title = stringResource(R.string.status_unmatched_title),
-                body = stringResource(R.string.status_unmatched_body),
-                modifier = Modifier.clickable(onClick = onOpenDetect),
+                title = stringResource(R.string.review_title),
+                body = stringResource(R.string.review_body, review.packageName, review.channelId, review.example.ifEmpty { "–" }),
+                emphasized = true,
             ) {
-                TextButton(onClick = onOpenDetect) { Text(stringResource(R.string.action_fix)) }
-                TextButton(onClick = { onDismissUnmatched(unmatched) }) { Text(stringResource(R.string.dismiss)) }
+                Button(onClick = { onUseReview(review) }) { Text(stringResource(R.string.review_use)) }
+                TextButton(onClick = { onDismissReview(review) }) { Text(stringResource(R.string.review_not_song)) }
             }
         }
         !status.nowPlayingLikely && !nowPlayingSeen -> item(key = "no_now_playing") {

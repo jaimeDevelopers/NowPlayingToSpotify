@@ -1,8 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.core
 
 import com.jaime.addtracksspotifynowplaying.data.settings.Settings
-import com.jaime.addtracksspotifynowplaying.data.settings.UNMATCHED_GRACE_MS
-import com.jaime.addtracksspotifynowplaying.data.settings.channelsToSuggest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,27 +21,6 @@ class DiagnosticsAndHintsTest {
     )
 
     // ---- "Now Playing found on a different channel" ----
-
-    @Test
-    fun noHintBeforeTheGracePeriod() {
-        val s = settings(unmatched = setOf("x"), since = 1_000)
-        assertTrue(s.channelsToSuggest(1_000 + UNMATCHED_GRACE_MS - 1).isEmpty())
-        assertEquals(setOf("x"), s.channelsToSuggest(1_000 + UNMATCHED_GRACE_MS))
-    }
-
-    @Test
-    fun noHintWhenSongsMatchedSinceThen() {
-        val s = settings(unmatched = setOf("x"), since = 1_000, seen = 2_000)
-        assertTrue(s.channelsToSuggest(10 * UNMATCHED_GRACE_MS).isEmpty())
-    }
-
-    @Test
-    fun dismissedChannelsAreNotSuggestedAgain() {
-        val s = settings(unmatched = setOf("x", "y"), since = 0, dismissed = setOf("x"))
-        assertEquals(setOf("y"), s.channelsToSuggest(UNMATCHED_GRACE_MS))
-    }
-
-    // ---- diagnostics privacy ----
 
     @Test
     fun diagnosticsContainNoPersonalData() {

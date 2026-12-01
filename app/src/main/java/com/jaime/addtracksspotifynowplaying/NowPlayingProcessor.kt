@@ -1,5 +1,8 @@
 package com.jaime.addtracksspotifynowplaying
 
+import com.jaime.addtracksspotifynowplaying.core.NotificationMeta
+import com.jaime.addtracksspotifynowplaying.core.NotificationTypes
+import com.jaime.addtracksspotifynowplaying.core.ReviewCandidate
 import com.jaime.addtracksspotifynowplaying.core.NowPlayingExtractor
 import com.jaime.addtracksspotifynowplaying.core.NotificationFields
 import android.util.Log
@@ -42,6 +45,9 @@ class NowPlayingProcessor(
     private val lastSeenWrite = AtomicLong(0L)
     private val recordedUnmatched: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    @Volatile
+    private var lastMatchWritten: String? = null
+
     /**
      * Cheap, synchronous pre-check for the listener: false means nothing to do at all (no coroutine,
      * no I/O). True for matching notifications and for a not-yet-recorded unmatched channel.
@@ -72,16 +78,27 @@ class NowPlayingProcessor(
         channelId: String?,
         fields: NotificationFields,
         language: String = Locale.getDefault().language,
+        meta: NotificationMeta = NotificationMeta(),
     ): Result {
         val cfg = config()
         if (!cfg.matchesPackage(packageName)) return Result.Ignored
         if (!cfg.matchesChannel(channelId)) {
-            // Possibly Now Playing on a channel this phone uses differently: remember it (id only)
-            // so the app can suggest "Detect Now Playing" instead of dropping songs silently.
-            if (isNewUnmatched(channelId) && channelId != null) {
+            // Possibly Now Playing on a channel this phone uses differently (e.g. the notifications
+            // restored in 2026): never processed automatically, but recorded (masked, on the phone
+            // only) for the "New Now Playing notification type detected" review on Home.
+            if (isNewUnmatched(channelId) && channelId != null && packageName != null) {
                 recordedUnmatched += channelId
-                settings.recordUnmatchedChannel(channelId, clock())
-                Log.i(TAG, "Now Playing package on unaccepted channel $channelId")
+                val ignored = NotificationTypes.ignoreReason(channelId, meta)
+                settings.setLastRejected("$packageName / $channelId (${ignored ?: "unknown channel, waiting for review"})")
+                if (ignored == null) {
+                    settings.recordUnmatchedChannel(channelId, clock())
+                    settings.addReviewCandidate(
+                        ReviewCandidate(packageName, channelId, meta.category, NotificationTypes.mask(fields), clock()),
+                    )
+                    Log.i(TAG, "New notification type for review: $packageName / $channelId")
+                } else {
+                    Log.i(TAG, "Ignored $packageName / $channelId: $ignored")
+                }
             }
             return Result.Ignored
         }
@@ -91,7 +108,12 @@ class NowPlayingProcessor(
             TitleParser.separatorFor(language),
             legacyChannel = channelId.equals(NotificationFilter.MUSIC_CHANNEL_ID, ignoreCase = true),
         ) ?: return Result.Ignored
-        Log.i(TAG, "Now Playing format ${extracted.format}${extracted.field?.let { " ($it)" }.orEmpty()} from $packageName / $channelId")
+        val match = "$packageName / $channelId (${extracted.format}${extracted.field?.let { "/$it" }.orEmpty()})"
+        Log.i(TAG, "Now Playing format: $match")
+        if (lastMatchWritten != match) {
+            lastMatchWritten = match
+            settings.setLastMatch(match)
+        }
         val title = extracted.title
         return mutex.withLock {
             if (!settings.markIfNewSong(title, NotificationFilter::isNewSong)) {

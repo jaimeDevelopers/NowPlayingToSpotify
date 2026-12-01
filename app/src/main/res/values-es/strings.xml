@@ -17,7 +17,6 @@
     <string name="action_open_access">Abrir acceso a notificaciones</string>
     <string name="action_detect">Detectar Now Playing</string>
     <string name="action_phone_settings">Ajustes del teléfono</string>
-    <string name="action_fix">Corregir</string>
 
     <!-- Inicio -->
     <string name="settings">Ajustes</string>
@@ -36,8 +35,6 @@
     <string name="status_no_now_playing_body">Esta app añade las canciones que reconoce la función Now Playing de los Pixel (Pixel 2 y posteriores). Sin ella no se puede detectar ninguna canción. Si es un Pixel con Now Playing activado, este mensaje desaparece tras la primera canción reconocida.</string>
     <string name="status_waiting_title">Esperando a Now Playing</string>
     <string name="status_waiting_body">Todavía no ha llegado ninguna notificación de Now Playing. Activa Now Playing en los ajustes del teléfono (busca \"Now Playing\") o deja que la app la busque.</string>
-    <string name="status_unmatched_title">Now Playing aparece en otro canal</string>
-    <string name="status_unmatched_body">Vemos notificaciones de Now Playing que no coinciden con las reglas de detección, así que sus canciones aún no se añaden. Pulsa Corregir para elegir la buena.</string>
     <string name="status_battery_title">Opcional: uso de batería</string>
     <string name="status_battery_body">Si se pierden canciones con la pantalla apagada, puede que el teléfono esté deteniendo la app en segundo plano. Permitir el uso de batería sin restricciones puede ayudar.</string>
     <string name="status_battery_action">Ajustes de batería</string>
@@ -254,4 +251,8 @@
     <string name="fix_error_no_playlist">Sincroniza tu lista primero.</string>
     <string name="fix_error_song_missing">Esta canción ya no está en el historial.</string>
     <string name="fix_retry">Reintentar</string>
+    <string name="review_title">Nuevo tipo de notificación de Now Playing detectado – Revisar</string>
+    <string name="review_body">%1$s publicó una notificación en un canal que esta app aún no usa (%2$s). Ejemplo: «%3$s». Si es la canción que muestra Now Playing, úsala y esas canciones se añadirán. No se añade nada hasta que lo confirmes.</string>
+    <string name="review_use">Usarla</string>
+    <string name="review_not_song">No es una canción</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying
 
+import com.jaime.addtracksspotifynowplaying.core.NotificationMeta
 import com.jaime.addtracksspotifynowplaying.core.NotificationFields
 import android.app.Notification
 import android.content.ComponentName
@@ -51,7 +52,8 @@ class GetNowPlayingNotifications : NotificationListenerService() {
         val online = isNetworkAvailable()
         scope.launch {
             // Offline: songs are skipped as before, but the notification still proves Now Playing works.
-            container.processor.onNotification(sbn.packageName, channelId, if (online) fields else NotificationFields())
+            val meta = NotificationMeta(sbn.notification.category, sbn.isOngoing)
+            container.processor.onNotification(sbn.packageName, channelId, if (online) fields else NotificationFields(), meta = meta)
         }
     }
 
