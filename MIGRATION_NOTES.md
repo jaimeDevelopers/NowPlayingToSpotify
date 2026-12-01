@@ -398,6 +398,82 @@ Known v2 weaknesses (not tuned away): `봄날 (BTS)` matches a same-titled song 
 - Release APK (`app-release-unsigned.apk`, 2.1 MB, R8 + resource shrinking): no debug hook (no `DebugNowPlayingReceiver`, `MatchingRecorder`, `debug.INJECT`, `NowPlayingDebug`), no test activity. The only `android.permission.DUMP` reference is androidx `ProfileInstallReceiver` (standard library). No access/refresh tokens, keystores, `local.properties` content or private keys.
 - **The Spotify client secret IS in the release APK** (BuildConfig, 1 file), as in every shipped version: the authorization code is exchanged on the device. Removing it needs the PKCE migration (open question 2).
 
+## Decided quirk fixes (2026-12-01)
+
+| Fix | Before | After | Tests changed on purpose |
+|---|---|---|---|
+| Dedup by Spotify track ID (ecba632) | The same track recognized under another Now Playing title ("Song (Radio Edit)") was added to the playlist again | Not added again; the new title is linked to the same track (outcome `ALREADY_ADDED`). Matched by track ID, or by display name for rows without an ID (stored before this change). Two different IDs with the same name are still different recordings. Synced rows behave as before. | `RecognitionFlowTest.quirkSameTrackUnderADifferentNowPlayingTitleIsAddedAgain` → `sameTrackUnderADifferentNowPlayingTitleIsLinkedNotAddedAgain` (+5 new tests) |
+| Title without the language separator (05eee07) | Searched as an EMPTY string, always "Fail to search this song" | The full title goes through the usual normalization (punctuation stripping, then prefix fallbacks). Live check: "Sweet Dreams - Eurythmics" (English phone) → "Sweet Dreams (Are Made of This) - 2005 Remaster" | `TrackSearchFlowTest.supportedLanguageWithoutSeparatorSearchesEmptyString` → `…SearchesTheFullTitle` (+2 new tests). `TitleParser.joinSupported` still returns "" (its tests are unchanged). |
+
+Song-matching evaluation sets: **unchanged** (development v2 1.000 / 1.000, held-out v2 0.941 / 0.941). Every one of the 58 titles contains its separator, so fix 2 changes no search plan (now enforced by `SongMatchingEvaluationTest.recordingsMatchTheCurrentSearchPlan`), and each case is a first recognition in an empty history, so fix 1 cannot apply.
+
+### History schema v2 (additive)
+Room auto-migration 1 → 2, `Song_table` gains two nullable columns at the end:
+- `spotifyTrackId TEXT`: set for recognized and synced rows; NULL on rows stored before.
+- `addedByApp INTEGER`: 1 = this app added the track to the playlist for this row; 0 = it did not (synced, linked duplicate, failed add, not found); NULL = unknown (row stored before). A failed add is recorded as 0.
+`schemas/…/1.json` and its identity hash are untouched; `2.json` added. `SongDatabaseMigrationTest` opens a hand-built v1 database (as left by 4.x / 5.1) and checks every row survives with NULL in the new columns. No DataStore change.
+
+## Report wrong song (2026-12-01)
+
+Entry points: song detail (phone screen and two-pane), the card's ⋮ menu ("More options for <song>" for TalkBack), and Settings → Help → "Report a wrong song" (not tied to a song). The Settings row used to open the public Google Sheet; that link is still on the Help screen.
+Sheet: reason (Different song · Wrong version (karaoke, instrumental, tribute, live) · Not found · Added twice · Other), optional details (max 300), the exact report text, a note that nothing is sent without the user's action, then **Copy** and **Send by email**. Both buttons stay disabled until a reason is chosen.
+
+Send by email: `ACTION_SENDTO` `mailto:<Links.EMAIL>?subject=…&body=…` → `ACTION_SEND` (text/plain) → clipboard + toast "No email app found. The report was copied…". Subject: `Wrong song report - v<versionName>`. Gmail on the Pixel 3 ignored EXTRA_SUBJECT/EXTRA_TEXT on SENDTO (it filled only the address), so subject and body travel in the mailto URI (RFC 6068).
+
+### Privacy review
+Built from an explicit allowlist (`core/WrongSongReport.Input`, filled field by field in `data/report/ReportSources`), not by sanitizing a bigger text.
+| Can be sent (only when the user taps Copy/Send) | Never included |
+|---|---|
+| Now Playing title of that one row; chosen track name, artists, Spotify track ID; score lines and matcher version; search strings; status (added / already in playlist / not found) | access/refresh tokens, client id, client secret |
+| app versionName/versionCode, Android version/API, device manufacturer + model, locale | account name/e-mail/user id, playlist name/id/owner, the playlist-name setting |
+| accepted Now Playing packages/channels | other history rows, the last song, notification text other than that title |
+| reason code and the user's comment (max 300 chars) | Android ID, serial, advertising ID or any other identifier |
+The comment is typed by the user, so it is also redacted against the secret values above (tokens, client id/secret, playlist, account) in case one is pasted. `WrongSongReportTest.noSecretOrOtherHistoryEverAppears` fills every one of those fields with sentinel values and fails if any appears in any report; it was mutation-checked (leaking the playlist name makes it fail). The Diagnostics screen is unchanged and still contains no song titles; the report needs them, which is why it is a separate allowlist.
+
+"No data is collected" stays true: the app has no backend and sends nothing by itself; a report leaves the phone only through an app the user opens and confirms. Suggested wording updates (not made; your call):
+- App, About → Privacy summary: "No data is collected. Reports are only sent if you send them yourself."
+- Play listing / Data safety: still "no data collected/shared" by the app. If the listing mentions support, add "You can report a wrong song by e-mail; you see the full report before sending it."
+
+Sample report (FAKE data):
+```
+Wrong song report (format 1)
+Reason: different_song
+Comment: It played the live version
+
+Now Playing title: Fake Song by Fake Artist
+Chosen track: Fake Song — Fake Artist
+Track ID: 0FAKE0TRACK0ID0000000
+Status: added by this app
+Matcher: SongMatcher v2
+Scores:
+  *Score: 0.9100 (song 1.0000, artist 0.8000)
+Searches:
+  Fake Song Fake Artist
+
+App: 5.1.0 (50)
+Android: 12 (API 31), Google Pixel 3, en-US
+Now Playing rules: packages=com.google.android.as, com.google.intelligence.sense; channels=com.google.intelligence.sense.ambientmusic.MusicNotificationChannel
+
+Evaluation case (see MIGRATION_NOTES.md, "Using a wrong-song report"):
+{"id":"report_fake_song_by_fake_artist","cat":"report:different_song","lang":"en","title":"Fake Song by Fake Artist","expect":{"artist":"TODO","name":"TODO"},"reported":{"reason":"different_song","picked":"Fake Song — Fake Artist","trackId":"0FAKE0TRACK0ID0000000","status":"added","matcher":"SongMatcher v2","app":"5.1.0"}}
+```
+
+### Using a wrong-song report
+1. Copy the JSON line under "Evaluation case" into `app/src/test/resources/matching/cases.json` (development set) or `holdout.json` (only for cases you will not tune on), inside `"cases"`.
+2. Replace the TODOs: `"artist"` = the right artist as Spotify names it (add `"aliases"` if Now Playing shows another name), `"name"` = a regex for acceptable track names (e.g. `"^bohemian rhapsody\\b"`), optional `"allow"` (e.g. `"live"`). Use `"expect": null` if the song is not on Spotify. The `"reported"` object is ignored by the loader.
+3. Record the real Spotify results with the debug build on a logged-in phone:
+   `adb shell "am broadcast -a com.jaime.addtracksspotifynowplaying.debug.INJECT -n com.jaime.addtracksspotifynowplaying/.debug.DebugNowPlayingReceiver --es mode record --es id <id> --es lang <lang> --es title \"<title>\""`
+   `adb exec-out run-as com.jaime.addtracksspotifynowplaying cat files/matching/<id>.json > app/src/test/resources/matching/recorded/<id>.json`
+4. `./gradlew testDebugUnitTest --tests '*SongMatchingEvaluationTest'` and read `app/build/matching-report.txt`.
+
+### Tests and verification
+Unit: `WrongSongReportTest` (11: sentinel store, redaction, 300 chars, allowlisted fields, reason codes, status mapping, v1/v2 score lines, no-song report, evaluation-case JSON), `ReportSenderTest` (5, Robolectric with strict activity resolution: email app / share only / no handler → clipboard + toast, mailto encoding). Compose (instrumented) `ReportSheetTest` (5: disabled until a reason, preview = what Copy/Send hand over, 300 chars, radio-button roles, 48dp touch targets, no-song report): passed on the Pixel 3 at 100 % and 200 % font. On the Pixel 3 (screenshots): ⋮ menu → sheet → preview → Copy; Settings → Help entry; 200 % font; Send by email opened Gmail with To/Subject/body (draft discarded each time, nothing sent).
+
+### Incident during verification (not reproduced)
+Once, right after opening the sheet, two playlist syncs ran 0.36 s apart (log: two "Login check: OK", two "Synced … tracksLoaded=4"). A sync only reads the playlist, but it reloads the local history from it, so the recognized titles of "Bohemian Rhapsody" and "The River" became "Not detected" rows (playlist unaffected). The report code calls nothing that syncs; three further attempts, including an exact replay, did not reproduce it. Added: every sync logs its source ("home refresh button", "settings", "onboarding", "playlist rename", "login") and syncs are serialized, so two can no longer interleave their wipe-and-reload.
+
+Commit note: ecba632 left the instrumented test sources uncompilable (MainScreensTest used the old insert signature; unit tests and assembleDebug were green); fixed in 4e89237. Every later commit was checked with assembleDebug + assembleDebugAndroidTest + unit tests (+ lint).
+
 ## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
 Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
 
@@ -418,10 +494,10 @@ Install the release build **over the 4.1.0 Play build** (same signing key) to te
 ## Open questions for you
 1. **Spotify app mode**: is the client id in *Development Mode* or *Extended Quota*? In Dev Mode (owner needs Premium; new apps max 5 users; existing apps grandfathered) the shipped 4.1.0 has been broken since 2026-03-09 (search `limit=50` → HTTP 400). This branch works in both modes. Observed 2026-12-01: search results for this client id include `popularity`, which Development-Mode apps no longer receive, so it does not currently look restricted.
 2. **Client secret**: it is in git history and in every shipped APK. I recommend rotating it in the Spotify dashboard and migrating to **Authorization Code + PKCE** (no secret on the device; the library supports it). Existing users' refresh tokens belong to the confidential flow, so they would need one re-login — that's why I did not do it unasked.
-3. **Duplicate quirk**: the same Spotify track recognized under a different Now Playing title (e.g. "Song (Radio Edit)") is added again. This contradicts "no duplicates"; it is a small fix in `RecognitionFlow.process` (skip the add when a row for that track exists). Kept pending your decision.
+3. ~~Duplicate quirk~~: fixed (dedup by Spotify track ID, see "Decided quirk fixes").
 4. **pl / ru / ja separators**: the brief lists them, but the code never had them (old commit 57df6c5 had `pl " - "`, `ru " , "`). These languages go through punctuation stripping, which already turns `Song – Artist`, `Song, Artist`, `Song (Artist)` into `Song Artist`. Want explicit entries anyway?
 5. **Search window**: 50 results per query (5 requests) vs. the original 200. Raise it at the cost of more requests per song?
-6. **No-separator quirk**: a supported-language title without the separator is searched as an empty string (always fails). Search the full title instead?
+6. ~~No-separator quirk~~: fixed (full title is searched, see "Decided quirk fixes").
 7. **Versioning**: now 50 / 5.1.0. Check Play Console → Release → App bundle explorer for the highest uploaded versionCode and raise it if needed.
 
 ## Optional / skipped
