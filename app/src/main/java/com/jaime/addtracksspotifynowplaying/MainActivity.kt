@@ -22,6 +22,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // If access is granted but the system unbound the listener, ask for a rebind (no-op when bound).
-        if (isNotificationListenerEnabled()) NotificationListenerService.requestRebind(listenerComponent())
+        if (isNotificationListenerEnabled()) {
+            runCatching { NotificationListenerService.requestRebind(listenerComponent()) }
+        }
     }
 }

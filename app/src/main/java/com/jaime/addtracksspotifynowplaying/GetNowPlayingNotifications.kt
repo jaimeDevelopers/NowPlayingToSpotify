@@ -57,8 +57,10 @@ class GetNowPlayingNotifications : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        // Ask the system to bind us again (e.g. after an update) instead of polling.
-        requestRebind(ComponentName(this, GetNowPlayingNotifications::class.java))
+        // Ask the system to bind us again (e.g. after an update) instead of polling. Ignored by the
+        // system when the user revoked access; guarded so it can never crash the process.
+        runCatching { requestRebind(ComponentName(this, GetNowPlayingNotifications::class.java)) }
+            .onFailure { Log.w(TAG, "requestRebind failed", it) }
     }
 
     override fun onDestroy() {

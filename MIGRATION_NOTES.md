@@ -76,3 +76,138 @@ Only the template `ExampleUnitTest` / `ExampleInstrumentedTest`. No real coverag
 7. `LIKE` queries on song titles: `%`/`_` in titles act as wildcards (pre-existing; preserved).
 8. Jaro-Winkler scoring depends on commons-text semantics; upgrading commons-text must not change scores (see Phase 1).
 9. No real device/Pixel available here: listener + Spotify flows can only be verified by manual QA (checklist at the end).
+
+---
+
+## Phase 1 — Safety net (commit 8816907)
+
+Pure logic extracted from `Spotify.java` / `GetNowPlayingNotifications.java` into `core/` **without behavior changes** and pinned by 51 characterization tests (JUnit 4, written in Java so they ran against the original Java code and now run unchanged against the Kotlin port):
+
+| Test class | What it pins |
+|---|---|
+| `TitleParserTest` | separator table (en/es/de/fr/it/nl/pt), pl/ru/ja → punctuation-stripping path, separator inside the song title (`Stand by Me by …`), multiple artists, case sensitivity, extra whitespace, unicode/emoji/full-width brackets, empty/malformed titles, `feat`/`ft`/`remix` stripping |
+| `TrackSearchFlowTest` | exact order of Spotify searches incl. fallbacks and prefix searches |
+| `TrackMatcherTest` | Jaro-Winkler + popularity selection, tribute filter, report text |
+| `RecognitionFlowTest` | dedup + playlist-add flow with fakes (new / already processed / already in playlist / not found) |
+| `NotificationFilterTest` | Now Playing package gate and last-song debounce |
+| `PlaylistFinderTest` | playlist lookup paging |
+
+Verified standalone (javac + JUnit) against commons-text **1.7**: 51/51 pass.
+
+**Important finding:** commons-text changed `JaroWinklerDistance` from *similarity* (1.7: identical strings → 1.0) to *distance* (later versions: → 0.0). A plain version bump would have silently inverted all song matching (8 tests fail on 1.15). The Kotlin code uses `JaroWinklerSimilarity`, which returns the 1.7 values exactly; `TrackMatcherTest.scoreIsASimilarityNotADistance` guards it.
+
+Pre-existing quirks deliberately preserved (tests named `quirk…`):
+- A title without the separator (in a supported language) is searched as an **empty** string → always "Fail to search this song".
+- `ft` is removed inside words in the fallback path (`Left Outside Alone` → `Le Outside Alone`).
+- A perfect match only replaces the current best if it is at least as popular.
+- The tribute filter checks the *last examined* candidate's artists.
+- The same Spotify track recognized under a *different* Now Playing title is **added again** (see open questions).
+
+## Phase 2 — Build tooling (commits 8a85204, 9d1771d)
+
+| | Before | After |
+|---|---|---|
+| Gradle | 6.5 | **9.9.3** |
+| AGP | 4.1.1 | **9.5.3** (built-in Kotlin) |
+| Kotlin | – | **2.4.21**, KSP 2.3.14 |
+| DSL | Groovy | `build.gradle.kts` + `gradle/libs.versions.toml` |
+| compileSdk | 31 | **37.1** (Android 17 minor SDK; required by Compose 1.13) |
+| targetSdk | 31 | **37** (Android 17, stable since 2026-06-16) |
+| minSdk | 30 | 30 (unchanged) |
+| Java | 1.8 | 17 |
+| versionCode / versionName | 36 / 4.1.0 | **37 / 5.0.0** |
+
+Google Play requires targetSdk ≥ 36 for new apps and updates since 2026-08-31 and allows 37.
+applicationId unchanged. There is no signing config in Gradle (nothing changed); `assembleRelease` produces an unsigned APK as before.
+`.gitattributes` added so `gradlew` keeps LF line endings.
+
+## Phase 3 — Java → Kotlin (commits 14fe8c4 … 76c619f)
+
+All app code is Kotlin. Architecture (manual DI via `AppContainer`, no Hilt/Koin — the graph is ~6 objects):
+
+```
+GetNowPlayingNotifications (NotificationListenerService)
+  └─ AppContainer
+       ├─ AppSettings        DataStore (+ SharedPreferencesMigration from "accounts")
+       ├─ SongRepository     Room (Kotlin, KSP) — same DB file and schema
+       ├─ SpotifyNetwork     Retrofit 3 + OkHttp 5 + kotlinx.serialization
+       │    ├─ AuthInterceptor / TokenAuthenticator (401 → single-flight refresh, 1 retry)
+       │    └─ RateLimitInterceptor (429 → wait Retry-After ≤ 30 s, ≤ 2 retries)
+       ├─ SpotifyRepository  verifyLogin / syncPlaylist / recognize (uses core/)
+       └─ SpotifyActions     user-facing flows + original toast messages
+MainActivity (Compose, Material 3)
+  └─ NowPlayingUi: Home (list, or list-detail ≥ 600dp) · Settings · Spotify · Song detail
+```
+
+- Sealed types: `ApiResult` (Success / Unauthorized / RateLimited / Http / Network / Parse), `SyncResult`. No `!!` in the codebase.
+- Raw `Thread`s and `Thread.join()` on the main thread replaced by coroutines; UI state via `Flow` / `StateFlow` / Paging 3.
+- **Listener service**: same class name (the user's notification-access grant is bound to the component name — renaming would silently revoke it). No polling, no wakelocks; one `SupervisorJob` scope cancelled in `onDestroy`; songs processed one at a time under a `Mutex`; debounce = atomic check-and-set of `last_song` in DataStore; `requestRebind` on disconnect.
+- **Boot**: there never was a boot receiver. The system re-binds an enabled `NotificationListenerService` after reboot, so none was added (this also avoids Android 15+ `BOOT_COMPLETED` restrictions). `MainActivity.onResume` additionally requests a rebind when access is granted.
+- **Room**: entity/DAO/DB in Kotlin with an **identical schema**: identity hash `1d6502570b17069612caed84e6f2aa3c` (same as generated from the Java entity); all text columns stay nullable. Schema exported to `app/schemas/` and pinned by `SchemaCompatibilityTest`.
+- **DataStore**: `SharedPreferencesMigration` from `accounts` keeps every key name; the Robolectric test `SettingsMigrationTest` proves tokens, enabled flag, playlist name/info and last song survive.
+- **UI**: Compose + Material 3, same always-dark Spotify-green palette, edge-to-edge, `BackHandler` (predictive back ready), state survives rotation/fold/process death. **Foldables/large screens**: no orientation lock; list-detail two-pane at ≥ 600dp; forms capped at 720dp wide. Launcher activity class name unchanged.
+- **R8**: minify + resource shrinking on release; keep rules in `app/proguard-rules.pro`. Mapping inspected: API interfaces and serializer companions retained.
+- Removed: kaaes client + Retrofit 1, appcompat, material (XML), preference, recyclerview, constraintlayout, viewpager2/tabs, Paging 2, lifecycle-extensions, navigation (unused), jitpack, jcenter, all XML layouts/menus/prefs, `spotify-api/`, template tests, unused resources.
+- The client secret is no longer in source: `BuildConfig.SPOTIFY_CLIENT_SECRET` comes from `local.properties` (`spotify.clientSecret`) or the `SPOTIFY_CLIENT_SECRET` env var. I copied the existing value into this machine's git-ignored `local.properties` (without displaying it) so local builds behave as before. Verified that no tracked file contains it.
+- One larger commit (2b3c102) was unavoidable: KSP (needed for Kotlin Room) also processes the legacy Java DAO and cannot compile it, and the Java UI read SharedPreferences that the DataStore migration deletes, so there was no green intermediate state.
+
+### Spotify API / auth review (sources checked 2026-12-01)
+- **Web API Feb-2026 Development-Mode changes** ([migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide), [changelog](https://developer.spotify.com/documentation/web-api/references/changes/february-2026)): applied — `POST /v1/me/playlists`, `GET/POST /v1/playlists/{id}/items`, search `limit=10`, `popularity` optional, playlist `items`/`tracks` and entry `item`/`track` (object or boolean) both parsed. Extended-Quota apps can use the same endpoints.
+- **Auth**: the app uses the Authorization Code flow with the code exchanged on the device. Spotify has not deprecated it (only implicit grant and insecure redirect URIs were retired), so **the flow was kept** and existing users stay logged in. Spotify recommends Authorization Code **with PKCE** for mobile apps; see open questions.
+- **android-auth** 2.0.1 → **5.0.0** (maintained, [releases](https://github.com/spotify/android-auth/releases)): `Type.CODE` without PKCE still returns a plain code; since 5.0.0 the app must declare the `RedirectUriReceiverActivity` intent filter (done, `spotify-sdk://auth`); the old app-declared `LoginActivity` override was removed; login uses `createLoginActivityIntent` + Activity Result API. The library merges its own `<queries>` for `com.spotify.music*`, the Spotify SSO intent and Custom Tabs, so package visibility for the Spotify app is covered.
+
+### Behavior changes (each required by a platform/API change, or fixing a crash path)
+1. **Search page size 50 → 10, window 200 → 50 results per query** (Spotify Dev-Mode limit; 5 requests instead of 4 per query). Report text now says `My search 10: …`. *Required by API.*
+2. **Missing `popularity`** (Dev-Mode) is treated as 10 (the initial bar), so candidates then compete on Jaro-Winkler score only. Without this every non-perfect match would be unselectable. *Required by API.*
+3. Create playlist via `POST /me/playlists`; playlist tracks via `/items`. *Required by API.*
+4. Empty search queries are not sent (they always returned HTTP 400 → same outcome, fewer requests).
+5. Playlist sync skips unavailable/local tracks and podcast episodes instead of crashing midway (NPE before). Sync failures (network/401/429) no longer wipe the history; a toast explains the failure.
+6. 401 now refreshes **and retries** the request (before: refresh without retry, so that song was not added). Rotated refresh tokens are stored (before: ignored).
+7. 429 is handled (wait for `Retry-After` ≤ 30 s, else give up with `RateLimited`).
+8. The notification title is read with `getCharSequence` (before: `getString`, which returns null for styled text).
+9. Focus loss plus Done/check in the playlist-name field triggered **two** syncs; now one.
+10. The setup dialog is not shown again after rotation/fold once dismissed.
+11. Orientation is no longer locked to portrait (required at targetSdk 37 on ≥ 600dp; needed for foldables). The single-tab "Music" strip, the disabled placeholder settings (SoundCloud, Last.fm, "Smart Duplicate") and the unused `setCampaign("your-campaign-token")` were removed. The "Do you like?" summary no longer mentions the Kaaes API.
+12. Edge-to-edge drawing (enforced from targetSdk 35).
+
+## Phase 4 — Verification
+
+`./gradlew clean lint test assembleDebug assembleRelease` → **BUILD SUCCESSFUL**
+- Unit tests: **78/78 pass** (51 characterization, 10 network/MockWebServer, 12 repository, 2 schema, 3 DataStore migration/Robolectric). With AGP 9, `test` runs the debug unit-test variant.
+- Lint: 0 errors, 7 warnings (5 `IconDuplicates`, 2 `MonochromeLauncherIcon`; cosmetic, see optional items).
+- Release: R8-minified, resource-shrunk, unsigned `app-release-unsigned.apk` (~3.2 MB); sign it with your usual process.
+- Tip: Gradle's build cache can replay a stale lint result for `local.properties`; use `--no-build-cache` if lint reports a `PropertyEscape` you already fixed.
+
+Merged manifest: `INTERNET`, `ACCESS_NETWORK_STATE`; listener declared with `BIND_NOTIFICATION_LISTENER_SERVICE`, exported, same name; `RedirectUriReceiverActivity` with the `spotify-sdk://auth` filter; `<queries>` contributed by the Spotify auth library. No new permissions, no analytics/trackers/ads.
+
+## Manual QA checklist (needs a Pixel with Now Playing + Spotify Premium)
+Install the release build **over the 4.1.0 Play build** (same signing key) to test the upgrade path.
+
+- [ ] **Upgrade while logged in**: no re-login needed; playlist name, history and "Spotify enabled" kept; notification access still granted.
+- [ ] **First run / fresh install**: setup dialog appears; Settings → Connect to spotify → Connect → Spotify login (with and without the Spotify app installed) → toast "Now, go to Notification listener…"; playlist "<year> Now Playing" created or found.
+- [ ] **Listener permission**: Settings → Enable notification listener opens system settings; GRANTED / NOT GRANTED toast.
+- [ ] **Song detection**: play a song near the phone; Now Playing shows it; a new card appears within seconds and the track is in the playlist.
+- [ ] **Duplicate skip**: same song again → no second card, nothing added. Song already in the playlist (after sync) → card updated, nothing added.
+- [ ] **Sync**: change the playlist name → Done/check → playlist found/created and history reloaded; FAB refresh does the same.
+- [ ] **Token expiry**: wait > 1 h, then detect a song → still added (token refreshed).
+- [ ] **Offline**: airplane mode → no crash, song skipped (as before).
+- [ ] **Reboot**: reboot, do not open the app, play a song → it is added.
+- [ ] **Languages**: device language en, es, de, fr, it, nl, pt, pl, ru, ja — one song each; check "Search info" in the song details.
+- [ ] **Foldable / tablet**: unfold while viewing a song → list-detail keeps the selection; fold back → detail screen; rotate every screen; no letterboxing.
+- [ ] **Release build smoke test** (R8): login, sync and one detection on the minified build.
+- [ ] Android 17 device plus one Android 11–16 device (minSdk 30).
+
+## Open questions for you
+1. **Spotify app mode**: is the client id in *Development Mode* or *Extended Quota*? In Dev Mode (owner needs Premium; new apps max 5 users; existing apps grandfathered) the shipped 4.1.0 has been broken since 2026-03-09 (search `limit=50` → HTTP 400). This branch works in both modes.
+2. **Client secret**: it is in git history and in every shipped APK. I recommend rotating it in the Spotify dashboard and migrating to **Authorization Code + PKCE** (no secret on the device; the library supports it). Existing users' refresh tokens belong to the confidential flow, so they would need one re-login — that's why I did not do it unasked.
+3. **Duplicate quirk**: the same Spotify track recognized under a different Now Playing title (e.g. "Song (Radio Edit)") is added again. This contradicts "no duplicates"; it is a small fix in `RecognitionFlow.process` (skip the add when a row for that track exists). Kept pending your decision.
+4. **pl / ru / ja separators**: the brief lists them, but the code never had them (old commit 57df6c5 had `pl " - "`, `ru " , "`). These languages go through punctuation stripping, which already turns `Song – Artist`, `Song, Artist`, `Song (Artist)` into `Song Artist`. Want explicit entries anyway?
+5. **Search window**: 50 results per query (5 requests) vs. the original 200. Raise it at the cost of more requests per song?
+6. **No-separator quirk**: a supported-language title without the separator is searched as an empty string (always fails). Search the full title instead?
+7. **Versioning**: I used 5.0.0 / 37. Change it if you prefer 4.2.0.
+
+## Optional / skipped
+- Themed (monochrome) launcher icon and de-duplicated round-icon PNGs (the lint warnings) — needs a design asset.
+- Instrumented/UI tests (no device here); the Compose UI is covered by the manual checklist.
+- WorkManager not used: per-song work takes seconds and was already online-only, so a coroutine scope is lighter. Offline songs are skipped as before (queuing them with a network constraint would be a behavior change — ask if you want it).
+- Baseline profile; Hilt/Koin (not needed at this size).
