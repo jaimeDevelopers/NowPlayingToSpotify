@@ -3,7 +3,7 @@ package com.jaime.addtracksspotifynowplaying.data.spotify
 import android.util.Log
 import com.jaime.addtracksspotifynowplaying.core.PlaylistFinder
 import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
-import com.jaime.addtracksspotifynowplaying.core.TrackMatcher
+import com.jaime.addtracksspotifynowplaying.core.SongMatcher
 import com.jaime.addtracksspotifynowplaying.core.TrackSearchFlow
 import com.jaime.addtracksspotifynowplaying.data.db.Song
 import com.jaime.addtracksspotifynowplaying.data.db.SongStore
@@ -30,7 +30,7 @@ class SpotifyRepository(
     private val api: SpotifyWebApi,
     private val settings: AppSettings,
     private val songs: SongStore,
-    private val matcher: TrackMatcher = TrackMatcher(),
+    private val matcher: SongMatcher = SongMatcher(),
     private val clock: () -> Date = { Date() },
 ) {
 
@@ -134,10 +134,14 @@ class SpotifyRepository(
     private inner class Recognizer(private val separator: String?) : RecognitionFlow.SuspendSpotify<SpotifyTrack> {
         private val report = StringBuilder()
 
-        override suspend fun find(title: String): SpotifyTrack? =
-            TrackSearchFlow.search(separator, title, TrackSearchFlow.SuspendSearcher { notification, query ->
-                searchOne(notification, query, report)
+        override suspend fun find(title: String): SpotifyTrack? {
+            // Matching compares against the original title (song and artist separately); the search
+            // strings themselves still come from TrackSearchFlow unchanged.
+            val match = matcher.query(title, separator)
+            return TrackSearchFlow.search(separator, title, TrackSearchFlow.SuspendSearcher { _, query ->
+                searchOne(match, query, report)
             })
+        }
 
         override fun name(track: SpotifyTrack) = track.name
         override fun artists(track: SpotifyTrack) = track.artistNames
@@ -158,35 +162,30 @@ class SpotifyRepository(
         }
     }
 
-    /** Original `searchSongSpotify`: pages through results and keeps the best candidate. */
-    private suspend fun searchOne(notification: String, query: String, report: StringBuilder): SpotifyTrack? {
+    /** Original `searchSongSpotify`: pages through results, then picks the best candidate. */
+    private suspend fun searchOne(match: SongMatcher.Query, query: String, report: StringBuilder): SpotifyTrack? {
         val pageSize = SpotifyConfig.SEARCH_PAGE_SIZE
-        val state = matcher.begin<SpotifyTrack>(pageSize, query, report)
+        val header = "My search $pageSize: $query."
+        if (report.isEmpty()) report.append(header) else report.append('\n').append(header)
         // An empty query always failed with HTTP 400 before; skip the request (same outcome).
         if (query.isBlank()) return null
         suspend fun fetch(offset: Int) = apiCall { api.searchTracks(query, pageSize, offset) }
             .getOrNull()?.tracks?.takeIf { it.items.isNotEmpty() }
 
         val first = fetch(0) ?: return null
-        var items = first.items
-        var remaining = minOf(first.total, SpotifyConfig.SEARCH_MAX_RESULTS)
+        val candidates = first.items.toMutableList()
+        var remaining = minOf(first.total, SpotifyConfig.SEARCH_MAX_RESULTS) - pageSize
         var offset = 0
-        while (true) {
-            items.forEach { matcher.consider(state, it.toCandidate(), notification, report) }
-            remaining -= pageSize
-            if (remaining <= 0) break
+        while (remaining > 0) {
             offset += pageSize
-            items = fetch(offset)?.items ?: break
+            candidates += fetch(offset)?.items ?: break
+            remaining -= pageSize
         }
-        return matcher.applyTributeFilter(state, query)
+        return matcher.pick(match, candidates.map { it.toCandidate() }, report)
     }
 
-    private fun SpotifyTrack.toCandidate() = TrackMatcher.Candidate(
-        track = this,
-        name = name,
-        artists = artistNames,
-        popularity = popularity ?: TrackMatcher.INITIAL_MAX_POPULARITY,
-    )
+    // A missing popularity (Development Mode) stays null: it only loses near-ties to a known one.
+    private fun SpotifyTrack.toCandidate() = SongMatcher.Candidate(this, name, artistNames, popularity)
 
     private fun SpotifyPlaylist.toInfo() = PlaylistInfo(id, name, owner?.id.orEmpty(), itemTotal)
 

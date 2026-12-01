@@ -109,7 +109,8 @@ class SpotifyRepositoryTest {
         val row = songs.rows.single()
         assertEquals("Song by Artist", row.nowPlayingSong)
         assertEquals("Song by: Artist", row.streamingName)
-        assertTrue(row.infoSearch!!.startsWith("My search 10: Song Artist.\n\n*The JaroWinklerDistance: 1"))
+        // Intentionally changed with song matching v2: the per-candidate line is now "Score (song, artist)".
+        assertTrue(row.infoSearch!!.startsWith("My search 10: Song Artist.\n\n*Score: 1.0000 (song 1.0000, artist 1.0000)"))
     }
 
     @Test
