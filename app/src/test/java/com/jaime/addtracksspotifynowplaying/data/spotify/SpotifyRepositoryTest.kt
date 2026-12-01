@@ -1,0 +1,241 @@
+package com.jaime.addtracksspotifynowplaying.data.spotify
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
+import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow.Outcome
+import com.jaime.addtracksspotifynowplaying.data.db.Song
+import com.jaime.addtracksspotifynowplaying.data.db.SongStore
+import com.jaime.addtracksspotifynowplaying.data.settings.AppSettings
+import com.jaime.addtracksspotifynowplaying.data.settings.PlaylistInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.util.Date
+import java.util.concurrent.TimeUnit
+
+class FakeSongStore : SongStore {
+    val rows = mutableListOf<Song>()
+
+    override suspend fun findByNowPlaying(nowPlaying: String) = rows
+        .firstOrNull { it.nowPlayingSong.equals(nowPlaying, ignoreCase = true) }
+        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName) }
+
+    override suspend fun findByStreaming(streaming: String) = rows
+        .firstOrNull { it.streamingName.equals(streaming, ignoreCase = true) }
+        ?.let { RecognitionFlow.Row(it.nowPlayingSong, it.streamingName) }
+
+    override suspend fun insert(nowPlaying: String, streaming: String, date: String, info: String?) {
+        rows += Song(id = rows.size + 1, nowPlayingSong = nowPlaying, streamingName = streaming, date = date, infoSearch = info)
+    }
+
+    override suspend fun update(nowPlaying: String, streaming: String?, info: String?) {
+        rows.replaceAll { if (it.streamingName == streaming) it.copy(nowPlayingSong = nowPlaying, infoSearch = info) else it }
+    }
+
+    override suspend fun deleteAll() = rows.clear()
+
+    override suspend fun insertAll(songs: List<Song>) {
+        songs.forEach { insert(it.nowPlayingSong.orEmpty(), it.streamingName.orEmpty(), it.date.orEmpty(), it.infoSearch) }
+    }
+}
+
+class SpotifyRepositoryTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var server: MockWebServer
+    private lateinit var scope: CoroutineScope
+    private lateinit var settings: AppSettings
+    private lateinit var songs: FakeSongStore
+    private lateinit var repo: SpotifyRepository
+
+    @Before
+    fun setUp() = runBlocking {
+        server = MockWebServer().apply { start() }
+        scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        settings = AppSettings(
+            PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("settings.preferences_pb").also { it.delete() } },
+        )
+        settings.saveTokens("token", "refresh")
+        songs = FakeSongStore()
+        val network = SpotifyNetwork(settings, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
+        repo = SpotifyRepository(network.api, settings, songs, clock = { Date(0) })
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        server.close()
+    }
+
+    private fun json(body: String, code: Int = 200) =
+        MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
+
+    private fun take(): RecordedRequest = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))
+
+    private fun track(id: String, name: String, artist: String) =
+        """{"id":"$id","name":"$name","type":"track","uri":"spotify:track:$id","artists":[{"name":"$artist"}]}"""
+
+    // ---- recognition / dedup / add -------------------------------------------------------
+
+    @Test
+    fun newSongIsSearchedAddedAndRecorded() = runBlocking {
+        settings.savePlaylist(PlaylistInfo("pl", "2026 Now Playing", "me", 0))
+        server.enqueue(json("""{"tracks":{"total":2,"items":[${track("t1", "Song", "Artist")},${track("t2", "Other", "Band")}]}}"""))
+        server.enqueue(json("""{"snapshot_id":"x"}""", code = 201))
+
+        assertEquals(Outcome.ADDED, repo.recognize("Song by Artist", " by "))
+
+        val search = take()
+        assertEquals("Song Artist", search.url.queryParameter("q"))
+        assertEquals("10", search.url.queryParameter("limit"))
+        val add = take()
+        assertEquals("/v1/playlists/pl/items", add.url.encodedPath)
+        assertEquals("""{"uris":["spotify:track:t1"]}""", add.body!!.utf8())
+        val row = songs.rows.single()
+        assertEquals("Song by Artist", row.nowPlayingSong)
+        assertEquals("Song by: Artist", row.streamingName)
+        assertTrue(row.infoSearch!!.startsWith("My search 10: Song Artist.\n\n*The JaroWinklerDistance: 1"))
+    }
+
+    @Test
+    fun songAlreadyInPlaylistIsNotAddedAgain() = runBlocking {
+        settings.savePlaylist(PlaylistInfo("pl", "n", "me", 1))
+        songs.insert(RecognitionFlow.NOT_DETECTED, "Song by: Artist", "", RecognitionFlow.SYNCED_INFO)
+        server.enqueue(json("""{"tracks":{"total":1,"items":[${track("t1", "Song", "Artist")}]}}"""))
+
+        assertEquals(Outcome.ALREADY_IN_PLAYLIST, repo.recognize("Song by Artist", " by "))
+
+        take() // search only
+        assertEquals(1, server.requestCount)
+        assertEquals("Song by Artist", songs.rows.single().nowPlayingSong)
+    }
+
+    @Test
+    fun repeatedTitleMakesNoRequest() = runBlocking {
+        songs.insert("Song by Artist", "Song by: Artist", "", null)
+        assertEquals(Outcome.ALREADY_PROCESSED, repo.recognize("Song by Artist", " by "))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun notFoundRunsTheFallbackSearchesAndRecordsFailure() = runBlocking {
+        repeat(4) { server.enqueue(json("""{"tracks":{"total":0,"items":[]}}""")) }
+        assertEquals(Outcome.NOT_FOUND, repo.recognize("Song by Artist", " by "))
+        assertEquals(listOf("Song Artist", "Song Artist", "Song", "Song Artist"), List(4) { take().url.queryParameter("q") })
+        assertEquals(RecognitionFlow.SEARCH_FAILED, songs.rows.single().streamingName)
+    }
+
+    @Test
+    fun searchPagesAreBoundedByMaxResults() = runBlocking {
+        val items = (1..10).joinToString(",") { track("x$it", "Nope $it", "Nobody") }
+        repeat(5) { server.enqueue(json("""{"tracks":{"total":999,"items":[$items]}}""")) }
+        repeat(4) { server.enqueue(json("""{"tracks":{"total":0,"items":[]}}""")) }
+        repo.recognize("Song by Artist", " by ")
+        val offsets = List(5) { take().url.queryParameter("offset") }
+        assertEquals(listOf("0", "10", "20", "30", "40"), offsets)
+    }
+
+    @Test
+    fun failedAddStillRecordsTheSongLikeBefore() = runBlocking {
+        settings.savePlaylist(PlaylistInfo("pl", "n", "me", 0))
+        server.enqueue(json("""{"tracks":{"total":1,"items":[${track("t1", "Song", "Artist")}]}}"""))
+        server.enqueue(json("""{"error":{"status":403}}""", code = 403))
+        assertEquals(Outcome.ADDED, repo.recognize("Song by Artist", " by "))
+        assertEquals(1, songs.rows.size)
+    }
+
+    // ---- playlist sync ----------------------------------------------------------------------
+
+    @Test
+    fun syncRequiresSpotifyEnabled() = runBlocking {
+        assertEquals(SyncResult.NotEnabled, repo.syncPlaylist())
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun syncFindsExistingPlaylistOnSecondPageAndReloadsHistory() = runBlocking {
+        settings.setSpotifyEnabled(true)
+        settings.setPlaylistName("My List")
+        songs.insert("old", "old", "", null)
+        val page1 = (0 until 20).joinToString(",") { """{"id":"p$it","name":"P$it","owner":{"id":"me"}}""" }
+        server.enqueue(json("""{"total":21,"items":[$page1]}"""))
+        server.enqueue(json("""{"total":21,"items":[{"id":"mine","name":"My List","owner":{"id":"me"},"items":{"total":3}}]}"""))
+        server.enqueue(
+            json(
+                """{"total":3,"items":[
+                {"added_at":"2026-01-01T00:00:00Z","item":${track("a", "A", "X")}},
+                {"added_at":null,"item":null},
+                {"added_at":"2026-02-01T00:00:00Z","item":${track("b", "B", "Y")}}]}""",
+            ),
+        )
+
+        val result = repo.syncPlaylist()
+
+        assertEquals(SyncResult.Synced(PlaylistInfo("mine", "My List", "me", 3), created = false, tracksLoaded = 2), result)
+        assertEquals(PlaylistInfo("mine", "My List", "me", 3), settings.current().playlist)
+        assertEquals(listOf("A by: X", "B by: Y"), songs.rows.map { it.streamingName })
+        assertTrue(songs.rows.all { it.nowPlayingSong == RecognitionFlow.NOT_DETECTED && it.infoSearch == RecognitionFlow.SYNCED_INFO })
+        assertEquals("20", take().url.queryParameter("limit"))
+        assertEquals("20", take().url.queryParameter("offset"))
+        assertEquals("/v1/playlists/mine/items", take().url.encodedPath)
+    }
+
+    @Test
+    fun syncCreatesMissingPlaylist() = runBlocking {
+        settings.setSpotifyEnabled(true)
+        settings.setPlaylistName("New One")
+        server.enqueue(json("""{"total":0,"items":[]}"""))
+        server.enqueue(json("""{"id":"n1","name":"New One","owner":{"id":"me"}}""", code = 201))
+        server.enqueue(json("""{"total":0,"items":[]}"""))
+
+        val result = repo.syncPlaylist()
+
+        assertEquals(SyncResult.Synced(PlaylistInfo("n1", "New One", "me", 0), created = true, tracksLoaded = 0), result)
+        take()
+        val create = take()
+        assertEquals("/v1/me/playlists", create.url.encodedPath)
+        assertEquals("POST", create.method)
+    }
+
+    @Test
+    fun syncReportsApiFailureWithoutTouchingHistory() = runBlocking {
+        settings.setSpotifyEnabled(true)
+        songs.insert("keep", "keep", "", null)
+        server.enqueue(json("""{"error":{"status":500}}""", code = 500))
+        val result = repo.syncPlaylist()
+        assertTrue(result is SyncResult.Failed)
+        assertEquals(1, songs.rows.size)
+    }
+
+    // ---- login check ------------------------------------------------------------------------
+
+    @Test
+    fun verifyLoginEnablesSpotify() = runBlocking {
+        server.enqueue(json("""{"id":"me"}"""))
+        assertTrue(repo.verifyLogin())
+        assertTrue(settings.current().spotifyEnabled)
+    }
+
+    @Test
+    fun verifyLoginFailsWithoutToken() = runBlocking {
+        val empty = AppSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("e.preferences_pb").also { it.delete() } })
+        val network = SpotifyNetwork(empty, apiBaseUrl = server.url("/"), accountsBaseUrl = server.url("/"), clientSecret = { "s" })
+        assertFalse(SpotifyRepository(network.api, empty, songs).verifyLogin())
+        assertEquals(0, server.requestCount)
+    }
+}

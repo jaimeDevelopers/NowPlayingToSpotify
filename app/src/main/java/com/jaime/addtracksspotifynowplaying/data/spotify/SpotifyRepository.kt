@@ -1,0 +1,175 @@
+package com.jaime.addtracksspotifynowplaying.data.spotify
+
+import android.util.Log
+import com.jaime.addtracksspotifynowplaying.core.PlaylistFinder
+import com.jaime.addtracksspotifynowplaying.core.RecognitionFlow
+import com.jaime.addtracksspotifynowplaying.core.TrackMatcher
+import com.jaime.addtracksspotifynowplaying.core.TrackSearchFlow
+import com.jaime.addtracksspotifynowplaying.data.db.Song
+import com.jaime.addtracksspotifynowplaying.data.db.SongStore
+import com.jaime.addtracksspotifynowplaying.data.settings.AppSettings
+import com.jaime.addtracksspotifynowplaying.data.settings.PlaylistInfo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+sealed interface SyncResult {
+    data class Synced(val playlist: PlaylistInfo, val created: Boolean, val tracksLoaded: Int) : SyncResult
+    data object NotEnabled : SyncResult
+    data class Failed(val failure: ApiResult.Failure) : SyncResult
+}
+
+/**
+ * Spotify use cases: login check, playlist sync and recognized-song handling.
+ * Replaces sources/Spotify.java (raw threads + Retrofit 1) with coroutines.
+ */
+class SpotifyRepository(
+    private val api: SpotifyWebApi,
+    private val settings: AppSettings,
+    private val songs: SongStore,
+    private val matcher: TrackMatcher = TrackMatcher(),
+    private val clock: () -> Date = { Date() },
+) {
+
+    /** Original `Spotify.Check`: validates the stored token and marks Spotify as enabled. */
+    suspend fun verifyLogin(): Boolean {
+        if (settings.accessToken() == null) return false
+        return when (apiCall { api.me() }) {
+            is ApiResult.Success -> {
+                settings.setSpotifyEnabled(true)
+                true
+            }
+            is ApiResult.Failure -> false
+        }
+    }
+
+    /** Original `initPlaylist`: find-or-create the playlist, then reload it into the history. */
+    suspend fun syncPlaylist(): SyncResult {
+        val current = settings.current()
+        if (!current.spotifyEnabled) return SyncResult.NotEnabled
+        return try {
+            val (playlist, created) = findOrCreatePlaylist(current.playlistName)
+            settings.savePlaylist(playlist)
+            SyncResult.Synced(playlist, created, loadPlaylistIntoHistory(playlist.id))
+        } catch (e: ApiFailureException) {
+            SyncResult.Failed(e.failure)
+        }
+    }
+
+    private suspend fun findOrCreatePlaylist(name: String): Pair<PlaylistInfo, Boolean> {
+        val existing = PlaylistFinder.find(name, object : PlaylistFinder.SuspendSource<SpotifyPlaylist> {
+            override suspend fun fetch(offset: Int, limit: Int): PlaylistFinder.Page<SpotifyPlaylist> {
+                val page = apiCall { api.myPlaylists(limit, offset) }.orThrow()
+                return PlaylistFinder.Page(page.items, page.total)
+            }
+
+            override fun name(playlist: SpotifyPlaylist) = playlist.name
+        })
+        if (existing != null) return existing.toInfo() to false
+        val created = apiCall { api.createPlaylist(CreatePlaylistBody(name)) }.orThrow()
+        return created.toInfo() to true
+    }
+
+    /** Original `loadSongToDb`: wipe the history and add every playlist track as "Not detected". */
+    private suspend fun loadPlaylistIntoHistory(playlistId: String): Int {
+        songs.deleteAll()
+        var offset = 0
+        var loaded = 0
+        val pageSize = SpotifyConfig.PLAYLIST_ITEMS_PAGE_SIZE
+        do {
+            val page = apiCall { api.playlistItems(playlistId, pageSize, offset) }.orThrow()
+            val rows = page.items.mapNotNull { entry ->
+                // Unavailable/local tracks and podcast episodes are skipped (the original crashed
+                // on them and stopped the sync).
+                val track = entry.trackOrNull() ?: return@mapNotNull null
+                Song(
+                    nowPlayingSong = RecognitionFlow.NOT_DETECTED,
+                    streamingName = RecognitionFlow.displayName(track.name, track.artistNames),
+                    date = entry.addedAt ?: "",
+                    infoSearch = RecognitionFlow.SYNCED_INFO,
+                )
+            }
+            songs.insertAll(rows)
+            loaded += rows.size
+            offset += pageSize
+        } while (offset < page.total && page.items.isNotEmpty())
+        return loaded
+    }
+
+    /**
+     * Original `recognizedSong`: dedup against the history, search, add to the playlist, record.
+     * @param separator language separator from [com.jaime.addtracksspotifynowplaying.core.TitleParser].
+     */
+    suspend fun recognize(title: String, separator: String?): RecognitionFlow.Outcome {
+        val date = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(clock())
+        return RecognitionFlow.process(title, date, songs, Recognizer(separator))
+    }
+
+    private inner class Recognizer(private val separator: String?) : RecognitionFlow.SuspendSpotify<SpotifyTrack> {
+        private val report = StringBuilder()
+
+        override suspend fun find(title: String): SpotifyTrack? =
+            TrackSearchFlow.search(separator, title, TrackSearchFlow.SuspendSearcher { notification, query ->
+                searchOne(notification, query, report)
+            })
+
+        override fun name(track: SpotifyTrack) = track.name
+        override fun artists(track: SpotifyTrack) = track.artistNames
+        override fun info(): String? = report.takeIf { it.isNotEmpty() }?.toString()
+
+        override suspend fun addToPlaylist(track: SpotifyTrack) {
+            val playlistId = settings.current().playlist?.id
+            val uri = track.trackUri
+            if (playlistId == null || uri == null) {
+                Log.w(TAG, "Cannot add track: playlist not synced or track has no id")
+                return
+            }
+            // As before, a failed add is logged and the song is still recorded.
+            val result = apiCall { api.addItems(playlistId, AddItemsBody(listOf(uri))) }
+            if (result is ApiResult.Failure) Log.w(TAG, "Add to playlist failed: $result")
+        }
+    }
+
+    /** Original `searchSongSpotify`: pages through results and keeps the best candidate. */
+    private suspend fun searchOne(notification: String, query: String, report: StringBuilder): SpotifyTrack? {
+        val pageSize = SpotifyConfig.SEARCH_PAGE_SIZE
+        val state = matcher.begin<SpotifyTrack>(pageSize, query, report)
+        // An empty query always failed with HTTP 400 before; skip the request (same outcome).
+        if (query.isBlank()) return null
+        suspend fun fetch(offset: Int) = apiCall { api.searchTracks(query, pageSize, offset) }
+            .getOrNull()?.tracks?.takeIf { it.items.isNotEmpty() }
+
+        val first = fetch(0) ?: return null
+        var items = first.items
+        var remaining = minOf(first.total, SpotifyConfig.SEARCH_MAX_RESULTS)
+        var offset = 0
+        while (true) {
+            items.forEach { matcher.consider(state, it.toCandidate(), notification, report) }
+            remaining -= pageSize
+            if (remaining <= 0) break
+            offset += pageSize
+            items = fetch(offset)?.items ?: break
+        }
+        return matcher.applyTributeFilter(state, query)
+    }
+
+    private fun SpotifyTrack.toCandidate() = TrackMatcher.Candidate(
+        track = this,
+        name = name,
+        artists = artistNames,
+        popularity = popularity ?: TrackMatcher.INITIAL_MAX_POPULARITY,
+    )
+
+    private fun SpotifyPlaylist.toInfo() = PlaylistInfo(id, name, owner?.id.orEmpty(), itemTotal)
+
+    private class ApiFailureException(val failure: ApiResult.Failure) : Exception(failure.toString())
+
+    private fun <T> ApiResult<T>.orThrow(): T = when (this) {
+        is ApiResult.Success -> value
+        is ApiResult.Failure -> throw ApiFailureException(this)
+    }
+
+    private companion object {
+        const val TAG = "SpotifyRepository"
+    }
+}

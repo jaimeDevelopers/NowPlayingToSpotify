@@ -11,10 +11,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // Phase 2 only: legacy kaaes Spotify client (removed in Phase 3).
-        maven("https://jitpack.io") {
-            content { includeGroup("com.github.kaaes") }
-        }
     }
 }
 

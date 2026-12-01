@@ -1,30 +1,55 @@
 <resources>
     <string name="app_name">Now Playing to Spotify</string>
-    <string name="tab_text_1">Music</string>
-    <string name="tab_text_2">Settings</string>
-    <string name="title_activity_settings">SettingsActivity</string>
-
-    <string name="action_settings">Settings</string>
     <string name="service_label">nowplayingspotify</string>
 
-    <!-- Strings related to the Alert Dialog -->
-    <string name="notification_listener_service">"Reset the playlist"</string>
-    <string name="notification_listener_service_explanation">"The database will be synchronized with the playlist "</string>
-    <string name="yes">Yes</string>
+    <!-- Home -->
+    <string name="settings">Settings</string>
+    <string name="refresh">Synchronize the playlist</string>
+    <string name="back">Back</string>
+    <string name="empty_history">No songs yet. Connect to Spotify and enable the notification listener in Settings.</string>
+    <string name="select_song">Select a song to see the details</string>
+    <string name="open_settings_title">Open settings</string>
+    <string name="open_settings_message">Click on the gear and follow the steps:\n1º connect to spotify (The login API is slow, sorry)\n2º Enable the notification listener\n*Please, review in Google Play</string>
+    <string name="open_settings_positive">Settings</string>
     <string name="no">No</string>
-    <string name="stop">Stop</string>
+    <string name="remember_setup">Remmenber, connect to spotify and enable the notificacion listener (go settings)</string>
+    <string name="enable_first">Please, first enable spotify and notification listener</string>
 
-    <string name="your_playlist">New PlayList Name</string>
-    <string name="update"> Update name </string>
+    <!-- Song details -->
+    <string name="detail_recognized">Song recognize by Google:</string>
+    <string name="detail_added">Song added:</string>
+    <string name="detail_when">When:</string>
+    <string name="detail_info">Search info:</string>
 
-    <string name="Buttonplaylistname">Apply</string>
-    <string name="PlayListName">Playlist name</string>
-    <string name="Paypal">https://paypal.me/jaimedevelopers</string>
-    <string name="email">jaimedevelopers@gmail.com</string>
+    <!-- Settings -->
+    <string name="settings_info_title">INFO:</string>
+    <string name="settings_info_summary">1º Connect to Spotify.\n2º Enable notification listener.\n3ºSynchronize the playlist\n*Without Internet the app does not work\n*Please, report if a song fails</string>
+    <string name="settings_music_service">Connect to your music service</string>
+    <string name="settings_spotify_title">Connect to spotify</string>
+    <string name="settings_spotify_summary">Connect this app with spotify</string>
+    <string name="settings_listener_category">Enable notification listener:</string>
+    <string name="settings_listener_title">Enable notification listener</string>
+    <string name="settings_listener_summary">In order to get the song title and add to the playlist</string>
+    <string name="settings_others">Others:</string>
+    <string name="settings_report_title">Report songs fails</string>
+    <string name="settings_report_summary">Report search songs, something like KARAOKE or Instrumental.</string>
+    <string name="settings_coffee_title">Buy me a coffee (or a Gulden Draak Beer)</string>
+    <string name="settings_coffee_summary">Thank you! I appreciate it.</string>
+    <string name="settings_email_title">Send me an email</string>
+    <string name="settings_email_summary">Report issues</string>
+    <string name="settings_review_title">Do you like?</string>
+    <string name="settings_review_summary">This app does not collect any data. It uses the Spotify API, so we don\'t store any email or password.</string>
+    <string name="settings_code_title">Check the code out</string>
+    <string name="settings_code_summary">Visit the code, how it works</string>
+    <string name="permission_not_granted">Permission is not GRANTED</string>
+    <string name="permission_granted">Permission already GRANTED</string>
+    <string name="enable_music_service">Enable a music service</string>
 
-
-    <string name="btn_clear_credentials">Clear WebView Credentials</string>
-    <string name="btn_req_code">Connect</string>
-
-
+    <!-- Spotify -->
+    <string name="spotify_instructions">1º Click on Connect\n2º Set a playlist name\n3º Click on synchronize\n\n*A playlist with less than 10,000 songs\n*In order to save data, If you delete the playlist or songs on spotify this app did not know, click in synchronize to reset</string>
+    <string name="playlist_name">Playlist name</string>
+    <string name="save_playlist_name">Save playlist name</string>
+    <string name="synchronize">synchronize the playlist</string>
+    <string name="connect">Connect</string>
+    <string name="enable_spotify_first">Please, first enable spotify</string>
 </resources>
