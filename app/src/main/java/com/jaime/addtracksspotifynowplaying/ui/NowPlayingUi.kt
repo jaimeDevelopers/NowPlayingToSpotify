@@ -1,124 +1,125 @@
 package com.jaime.addtracksspotifynowplaying.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.toMutableStateList
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
 import com.jaime.addtracksspotifynowplaying.R
 import com.jaime.addtracksspotifynowplaying.appContainer
+import com.jaime.addtracksspotifynowplaying.ui.components.SubScreen
 import com.jaime.addtracksspotifynowplaying.ui.home.HomeScreen
 import com.jaime.addtracksspotifynowplaying.ui.home.HomeViewModel
 import com.jaime.addtracksspotifynowplaying.ui.home.SongDetailContent
+import com.jaime.addtracksspotifynowplaying.ui.navigation.Route
+import com.jaime.addtracksspotifynowplaying.ui.onboarding.OnboardingScreen
+import com.jaime.addtracksspotifynowplaying.ui.settings.DetectScreen
+import com.jaime.addtracksspotifynowplaying.ui.settings.DetectionScreen
+import com.jaime.addtracksspotifynowplaying.ui.settings.DiagnosticsScreen
+import com.jaime.addtracksspotifynowplaying.ui.settings.HelpScreen
 import com.jaime.addtracksspotifynowplaying.ui.settings.SettingsScreen
-import com.jaime.addtracksspotifynowplaying.ui.spotify.SpotifyScreen
-import com.jaime.addtracksspotifynowplaying.ui.spotify.SpotifyViewModel
-
-private const val HOME = "home"
-private const val SETTINGS = "settings"
-private const val SPOTIFY = "spotify"
-private const val SONG_PREFIX = "song:"
+import com.jaime.addtracksspotifynowplaying.ui.settings.SettingsViewModel
 
 /** Width from which the song list and the details are shown side by side. */
 private val TwoPaneMinWidth = 600.dp
 
 @Composable
-fun NowPlayingUi() {
+fun NowPlayingUi(backStack: NavBackStack<NavKey> = rememberNavBackStack(Route.Home)) {
     val context = LocalContext.current
     val container = context.appContainer
-    val homeViewModel = viewModel { HomeViewModel(container) }
-
-    // Survives rotation, fold/unfold and process death.
-    val backStack = rememberSaveable(
-        saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() }),
-    ) { mutableStateListOf(HOME) }
-    val top = backStack.last()
-    BackHandler(enabled = backStack.size > 1) { backStack.removeAt(backStack.lastIndex) }
-
-    // Original: the setup dialog is shown at launch while the listener is not enabled.
-    var setupDialogDismissed by rememberSaveable { mutableStateOf(false) }
-    val listenerEnabled = remember { context.isNotificationListenerEnabled() }
+    // Activity-scoped: the history list and its paging state are shared by Home and Song entries.
+    val activityOwner = LocalActivity.current as ViewModelStoreOwner
+    val homeViewModel = viewModel(activityOwner) { HomeViewModel(container) }
+    val settingsViewModel = viewModel(activityOwner) { SettingsViewModel(container) }
     val fold = rememberFoldingFeature()
+    val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+    fun open(route: Route) = backStack.add(route)
+
+    // Onboarding once per launch while setup is incomplete (replaces the old launch dialog).
+    var onboardingChecked by rememberSaveable { mutableStateOf(false) }
+    val settings by homeViewModel.settings.collectAsStateWithLifecycle()
+    LaunchedEffect(settings == null) {
+        val s = settings ?: return@LaunchedEffect
+        if (!onboardingChecked) {
+            onboardingChecked = true
+            if ((!s.spotifyEnabled || !context.isNotificationListenerEnabled()) && backStack.lastOrNull() == Route.Home) {
+                open(Route.Onboarding)
+            }
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPane = maxWidth >= TwoPaneMinWidth
-        val selectedSongId = top.takeIf { it.startsWith(SONG_PREFIX) }?.removePrefix(SONG_PREFIX)?.toIntOrNull()
-        val back: () -> Unit = { backStack.removeAt(backStack.lastIndex) }
 
-        when {
-            top == SETTINGS -> SecondaryScreen(R.string.settings, back) {
-                SettingsScreen(onConnectSpotify = { backStack.add(SPOTIFY) })
-            }
-            top == SPOTIFY -> SecondaryScreen(R.string.app_name, back) {
-                SpotifyScreen(viewModel { SpotifyViewModel(container) })
-            }
-            selectedSongId != null && !twoPane -> SecondaryScreen(R.string.app_name, back) {
-                val song by remember(selectedSongId) { homeViewModel.song(selectedSongId) }
-                    .collectAsStateWithLifecycle(initialValue = null)
-                song?.let { SongDetailContent(it) }
-            }
-            else -> HomeScreen(
-                viewModel = homeViewModel,
-                twoPane = twoPane,
-                fold = fold,
-                selectedSongId = selectedSongId,
-                showSetupDialog = !setupDialogDismissed && !listenerEnabled,
-                onSetupDialogDismissed = { setupDialogDismissed = true },
-                onSongClick = { id ->
-                    // In two-pane mode, replace the selection instead of stacking songs.
-                    if (selectedSongId != null) backStack[backStack.lastIndex] = SONG_PREFIX + id
-                    else backStack.add(SONG_PREFIX + id)
-                },
-                onOpenSettings = { backStack.add(SETTINGS) },
-            )
-        }
-    }
-}
+        @Composable
+        fun Home(selected: Int?) = HomeScreen(
+            viewModel = homeViewModel,
+            twoPane = twoPane,
+            fold = fold,
+            selectedSongId = selected,
+            onSongClick = { id ->
+                // Two-pane: replace the selection instead of stacking songs.
+                if (backStack.lastOrNull() is Route.Song) backStack[backStack.lastIndex] = Route.Song(id) else open(Route.Song(id))
+            },
+            onOpenSettings = { open(Route.Settings) },
+            onOpenOnboarding = { open(Route.Onboarding) },
+            onOpenDetect = { open(Route.Detect) },
+        )
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SecondaryScreen(title: Int, onBack: () -> Unit, content: @Composable () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_baseline_arrow_back_24), contentDescription = stringResource(R.string.back))
+        NavDisplay(
+            backStack = backStack,
+            onBack = back,
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
+            entryProvider = entryProvider {
+                entry<Route.Home> { Home(selected = null) }
+                entry<Route.Song> { key ->
+                    if (twoPane) {
+                        Home(selected = key.id)
+                    } else {
+                        SubScreen(stringResource(R.string.app_name), back) {
+                            val song by remember(key.id) { homeViewModel.song(key.id) }.collectAsStateWithLifecycle(null)
+                            song?.let { SongDetailContent(it) }
+                        }
                     }
-                },
-            )
-        },
-    ) { padding ->
-        // Keep forms readable on large/unfolded screens.
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 720.dp).fillMaxWidth()) { content() }
-        }
+                }
+                entry<Route.Onboarding> { OnboardingScreen(settingsViewModel, onDone = back) }
+                entry<Route.Settings> {
+                    SettingsScreen(
+                        viewModel = settingsViewModel,
+                        onBack = back,
+                        onOpenDetection = { open(Route.Detection) },
+                        onOpenDetect = { open(Route.Detect) },
+                        onOpenHelp = { open(Route.Help) },
+                        onOpenDiagnostics = { open(Route.Diagnostics) },
+                    )
+                }
+                entry<Route.Detection> { DetectionScreen(settingsViewModel, onBack = back, onOpenDetect = { open(Route.Detect) }) }
+                entry<Route.Detect> { DetectScreen(onBack = back) }
+                entry<Route.Help> { HelpScreen(onBack = back) }
+                entry<Route.Diagnostics> { DiagnosticsScreen(settingsViewModel, onBack = back) }
+            },
+        )
     }
 }

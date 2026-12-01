@@ -50,7 +50,24 @@ data class Settings(
     val unmatchedChannels: Set<String>,
     val unmatchedSince: Long?,
     val unmatchedDismissed: Set<String>,
+    /** Epoch millis of the last successful playlist sync; null = never (or before 5.1). */
+    val lastSyncAt: Long?,
 )
+
+/**
+ * Channels to suggest fixing ("Now Playing found on a different channel"): only after notifications
+ * from an accepted package kept arriving on unaccepted channels for [UNMATCHED_GRACE_MS] with no match
+ * since, minus the ones the user dismissed.
+ */
+fun Settings.channelsToSuggest(now: Long): Set<String> {
+    val since = unmatchedSince ?: return emptySet()
+    if (now - since < UNMATCHED_GRACE_MS) return emptySet()
+    val seen = nowPlayingSeenAt
+    if (seen != null && seen >= since) return emptySet()
+    return unmatchedChannels - unmatchedDismissed
+}
+
+const val UNMATCHED_GRACE_MS = 10 * 60 * 1000L
 
 /** Access/refresh token storage used by the HTTP layer. */
 interface TokenStore {
@@ -85,6 +102,7 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
             unmatchedChannels = p[Keys.NP_UNMATCHED] ?: emptySet(),
             unmatchedSince = p[Keys.NP_UNMATCHED_SINCE],
             unmatchedDismissed = p[Keys.NP_UNMATCHED_DISMISSED] ?: emptySet(),
+            lastSyncAt = p[Keys.LAST_SYNC_AT],
         )
     }
 
@@ -175,6 +193,28 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         store.edit { it[Keys.NP_UNMATCHED_DISMISSED] = (it[Keys.NP_UNMATCHED_DISMISSED] ?: emptySet()) + channels }
     }
 
+    suspend fun setLastSync(atMillis: Long) {
+        store.edit { it[Keys.LAST_SYNC_AT] = atMillis }
+    }
+
+    /** Disconnect: tokens and playlist link are removed; the chosen playlist name is kept. */
+    suspend fun disconnectSpotify() {
+        store.edit {
+            it.remove(Keys.ACCESS_TOKEN)
+            it.remove(Keys.REFRESH_TOKEN)
+            it[Keys.SPOTIFY_ENABLED] = false
+            it.remove(Keys.PLAYLIST_ID)
+            it.remove(Keys.PLAYLIST_NAME_REMOTE)
+            it.remove(Keys.PLAYLIST_OWNER)
+            it.remove(Keys.PLAYLIST_TRACK_TOTAL)
+            it.remove(Keys.LAST_SYNC_AT)
+        }
+    }
+
+    suspend fun clearLastSong() {
+        store.edit { it.remove(Keys.LAST_SONG) }
+    }
+
     suspend fun dismissBatteryHint() {
         store.edit { it[Keys.BATTERY_HINT_DISMISSED] = true }
     }
@@ -209,6 +249,7 @@ class AppSettings(private val store: DataStore<Preferences>) : TokenStore {
         // New in 5.1 (not present in the legacy prefs).
         val NOW_PLAYING_SEEN_AT = longPreferencesKey("now_playing_seen_at")
         val BATTERY_HINT_DISMISSED = booleanPreferencesKey("battery_hint_dismissed")
+        val LAST_SYNC_AT = longPreferencesKey("last_sync_at")
         val NP_PACKAGES = stringSetPreferencesKey("np_packages")
         val NP_CHANNELS = stringSetPreferencesKey("np_channels")
         val NP_UNMATCHED = stringSetPreferencesKey("np_unmatched_channels")

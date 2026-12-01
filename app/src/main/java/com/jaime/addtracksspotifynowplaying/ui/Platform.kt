@@ -12,6 +12,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.core.net.toUri
 import com.jaime.addtracksspotifynowplaying.GetNowPlayingNotifications
+import com.jaime.addtracksspotifynowplaying.R
 import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
 
 private const val TAG = "Platform"
@@ -30,7 +31,9 @@ fun Context.listenerComponent() = ComponentName(this, GetNowPlayingNotifications
  * action or protect it, so every failure is caught.
  */
 fun Context.startActivitySafely(intent: Intent): Boolean = try {
+    // NEW_TASK: callers may hold the application context (not an Activity).
     startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    Log.i(TAG, "Opened ${intent.action ?: intent.component}")
     true
 } catch (e: ActivityNotFoundException) {
     Log.w(TAG, "No activity for ${intent.action}", e)
@@ -47,10 +50,14 @@ fun Context.appDetailsIntent() =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
 
 /**
- * Notification-access screen: the app's own toggle on API 30+, the list below, then App info.
- * @return false when nothing could be opened.
+ * THE way to open notification access, used by every entry point (onboarding, Home notice,
+ * Settings, Detect). The app's own toggle on API 30+, the list below, then App info.
+ *
+ * AOSP's NotificationAccessDetails reads EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME with
+ * getStringExtra + ComponentName.unflattenFromString, so it must be the flattened string.
+ * @return false when nothing could be opened (show [R.string.manual_listener]).
  */
-fun Context.openNotificationListenerSettings(): Boolean {
+fun Context.openNotificationAccess(): Boolean {
     val intents = buildList {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             add(
@@ -108,13 +115,13 @@ fun Context.isNowPlayingLikelyAvailable(): Boolean =
 fun Context.openUrl(url: String) {
     val intent = Intent(Intent.ACTION_VIEW, url.toUri())
     if (!startActivitySafely(Intent(intent).setPackage("com.android.chrome")) && !startActivitySafely(intent)) {
-        toast("No browser found")
+        toast(getString(R.string.toast_no_browser))
     }
 }
 
 fun Context.sendEmail(address: String) {
     val intent = Intent.createChooser(Intent(Intent.ACTION_SENDTO, "mailto:$address".toUri()), "Send email...")
-    if (!startActivitySafely(intent)) toast("No email app found")
+    if (!startActivitySafely(intent)) toast(getString(R.string.toast_no_email))
 }
 
 fun Context.openStoreListing() {

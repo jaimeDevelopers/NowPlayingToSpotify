@@ -32,5 +32,7 @@ class SongRepository(private val dao: SongDao) : SongStore {
 
     fun observe(id: Int) = dao.observe(id)
 
+    fun count() = dao.count()
+
     private fun Song.toRow() = RecognitionFlow.Row(nowPlayingSong, streamingName)
 }

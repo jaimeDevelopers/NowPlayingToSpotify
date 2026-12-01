@@ -58,6 +58,9 @@ interface SongDao {
 
     @Query("SELECT * FROM Song_table WHERE id = :id")
     fun observe(id: Int): Flow<Song?>
+
+    @Query("SELECT COUNT(*) FROM Song_table")
+    fun count(): Flow<Int>
 }
 
 @Database(entities = [Song::class], version = 1, exportSchema = true)

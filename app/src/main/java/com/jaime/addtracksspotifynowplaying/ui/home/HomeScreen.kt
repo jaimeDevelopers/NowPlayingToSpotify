@@ -60,15 +60,15 @@ import androidx.paging.compose.itemKey
 import androidx.window.layout.FoldingFeature
 import com.jaime.addtracksspotifynowplaying.R
 import com.jaime.addtracksspotifynowplaying.data.db.Song
+import com.jaime.addtracksspotifynowplaying.data.settings.channelsToSuggest
 import com.jaime.addtracksspotifynowplaying.ui.DeviceStatus
 import com.jaime.addtracksspotifynowplaying.ui.ManualInstructionsDialog
 import com.jaime.addtracksspotifynowplaying.ui.NoticeCard
-import com.jaime.addtracksspotifynowplaying.ui.ScrollableTextDialog
+import com.jaime.addtracksspotifynowplaying.ui.openNotificationAccess
 import com.jaime.addtracksspotifynowplaying.ui.isTabletop
 import com.jaime.addtracksspotifynowplaying.ui.openBatterySettings
 import com.jaime.addtracksspotifynowplaying.ui.rememberDeviceStatus
 import com.jaime.addtracksspotifynowplaying.ui.startActivitySafely
-import com.jaime.addtracksspotifynowplaying.ui.toast
 
 /** A pane needs at least this much room next to/above a hinge, otherwise use the plain layout. */
 private val MinPaneSize = 120.dp
@@ -86,10 +86,10 @@ fun HomeScreen(
     twoPane: Boolean,
     fold: FoldingFeature?,
     selectedSongId: Int?,
-    showSetupDialog: Boolean,
-    onSetupDialogDismissed: () -> Unit,
     onSongClick: (Int) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenOnboarding: () -> Unit,
+    onOpenDetect: () -> Unit,
 ) {
     val context = LocalContext.current
     val songs = viewModel.songs.collectAsLazyPagingItems()
@@ -97,34 +97,23 @@ fun HomeScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var manualText by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    if (showSetupDialog) {
-        val rememberSetup = stringResource(R.string.remember_setup)
-        ScrollableTextDialog(
-            title = stringResource(R.string.open_settings_title),
-            text = stringResource(R.string.open_settings_message),
-            onDismiss = onSetupDialogDismissed,
-            confirmButton = {
-                TextButton(onClick = { onSetupDialogDismissed(); onOpenSettings() }) {
-                    Text(stringResource(R.string.open_settings_positive))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { onSetupDialogDismissed(); context.toast(rememberSetup) }) {
-                    Text(stringResource(R.string.no))
-                }
-            },
-        )
-    }
     manualText?.let { ManualInstructionsDialog(stringResource(it)) { manualText = null } }
 
     val notices: LazyListScope.() -> Unit = {
+        val s = settings
         statusNotices(
             status = status,
-            nowPlayingSeen = settings?.nowPlayingSeenAt != null,
-            batteryHintDismissed = settings?.batteryHintDismissed ?: true,
-            onOpenSettings = {
+            spotifyConnected = s?.spotifyEnabled ?: true,
+            nowPlayingSeen = s?.nowPlayingSeenAt != null,
+            unmatched = s?.channelsToSuggest(System.currentTimeMillis()).orEmpty(),
+            batteryHintDismissed = s?.batteryHintDismissed ?: true,
+            onOpenAccess = { if (!context.openNotificationAccess()) manualText = R.string.manual_listener },
+            onOpenOnboarding = onOpenOnboarding,
+            onOpenDetect = onOpenDetect,
+            onOpenPhoneSettings = {
                 if (!context.startActivitySafely(Intent(Settings.ACTION_SETTINGS))) manualText = R.string.manual_settings
             },
+            onDismissUnmatched = viewModel::dismissUnmatched,
             onOpenBattery = { if (!context.openBatterySettings()) manualText = R.string.manual_battery },
             onDismissBattery = viewModel::dismissBatteryHint,
         )
@@ -201,13 +190,42 @@ fun HomeScreen(
 
 private fun LazyListScope.statusNotices(
     status: DeviceStatus,
+    spotifyConnected: Boolean,
     nowPlayingSeen: Boolean,
+    unmatched: Set<String>,
     batteryHintDismissed: Boolean,
-    onOpenSettings: () -> Unit,
+    onOpenAccess: () -> Unit,
+    onOpenOnboarding: () -> Unit,
+    onOpenDetect: () -> Unit,
+    onOpenPhoneSettings: () -> Unit,
+    onDismissUnmatched: (Set<String>) -> Unit,
     onOpenBattery: () -> Unit,
     onDismissBattery: () -> Unit,
 ) {
+    if (!spotifyConnected || !status.listenerEnabled) {
+        item(key = "setup") {
+            NoticeCard(
+                title = stringResource(R.string.notice_setup_title),
+                body = stringResource(R.string.notice_setup_body),
+            ) {
+                if (!status.listenerEnabled) {
+                    TextButton(onClick = onOpenAccess) { Text(stringResource(R.string.action_open_access)) }
+                }
+                TextButton(onClick = onOpenOnboarding) { Text(stringResource(R.string.notice_setup_action)) }
+            }
+        }
+    }
     when {
+        unmatched.isNotEmpty() -> item(key = "unmatched") {
+            NoticeCard(
+                title = stringResource(R.string.status_unmatched_title),
+                body = stringResource(R.string.status_unmatched_body),
+                modifier = Modifier.clickable(onClick = onOpenDetect),
+            ) {
+                TextButton(onClick = onOpenDetect) { Text(stringResource(R.string.action_fix)) }
+                TextButton(onClick = { onDismissUnmatched(unmatched) }) { Text(stringResource(R.string.dismiss)) }
+            }
+        }
         !status.nowPlayingLikely && !nowPlayingSeen -> item(key = "no_now_playing") {
             NoticeCard(
                 title = stringResource(R.string.status_no_now_playing_title),
@@ -218,7 +236,10 @@ private fun LazyListScope.statusNotices(
             NoticeCard(
                 title = stringResource(R.string.status_waiting_title),
                 body = stringResource(R.string.status_waiting_body),
-            ) { TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.status_waiting_action)) } }
+            ) {
+                TextButton(onClick = onOpenDetect) { Text(stringResource(R.string.action_detect)) }
+                TextButton(onClick = onOpenPhoneSettings) { Text(stringResource(R.string.action_phone_settings)) }
+            }
         }
     }
     if (status.listenerEnabled && !status.ignoringBatteryOptimizations && !batteryHintDismissed) {
@@ -292,7 +313,7 @@ private fun SongCard(song: Song?, selected: Boolean, onClick: () -> Unit) {
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(
-                song?.nowPlayingSong ?: "No song",
+                song?.nowPlayingSong ?: stringResource(R.string.no_song),
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

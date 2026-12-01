@@ -3,6 +3,7 @@ package com.jaime.addtracksspotifynowplaying
 import android.app.Application
 import android.content.Context
 import android.widget.Toast
+import androidx.annotation.StringRes
 import com.jaime.addtracksspotifynowplaying.core.DetectionConfig
 import com.jaime.addtracksspotifynowplaying.data.db.SongDatabase
 import com.jaime.addtracksspotifynowplaying.data.db.SongRepository
@@ -48,6 +49,10 @@ class AppContainer(context: Context) {
     suspend fun toast(message: String, long: Boolean = false) = withContext(Dispatchers.Main) {
         Toast.makeText(appContext, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
     }
+
+    suspend fun toast(@StringRes message: Int, long: Boolean = false) = toast(appContext.getString(message), long)
+
+    fun string(@StringRes id: Int, vararg args: Any): String = appContext.getString(id, *args)
 }
 
 class NowPlayingApp : Application() {

@@ -3,15 +3,18 @@ package com.jaime.addtracksspotifynowplaying
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.annotation.StringRes
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -23,9 +26,10 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * Walks every main screen, asserts its key content and saves a full-screen screenshot (dialogs and
- * system bars included) to files/screenshots/<device>_<label>_<screen>.png in the app's storage.
- * Pass `-e label <name>` to tag a configuration (font scale, landscape, folded...).
+ * Navigation: every destination is reachable from Home and Back returns to the right place.
+ * Saves a full-screen screenshot of each screen to files/screenshots/<device>_<label>_<screen>.png.
+ * Non-destructive (only a test row is added and removed), so it also runs on a personal phone.
+ * Args: `-e label <name>`, `-e orientation landscape|portrait`.
  */
 @RunWith(AndroidJUnit4::class)
 class MainScreensTest {
@@ -38,6 +42,11 @@ class MainScreensTest {
     private val label = InstrumentationRegistry.getArguments().getString("label") ?: "default"
     private val device = "api${Build.VERSION.SDK_INT}_${Build.MODEL.replace(Regex("[^A-Za-z0-9]+"), "-")}"
 
+    private fun s(@StringRes id: Int, vararg args: Any) = rule.activity.getString(id, *args)
+    private fun node(@StringRes id: Int): SemanticsNodeInteraction = rule.onAllNodes(hasText(s(id))).onFirst()
+    private fun exists(@StringRes id: Int) = rule.onAllNodes(hasText(s(id))).fetchSemanticsNodes().isNotEmpty()
+    private fun back() = Espresso.pressBack()
+
     @Before
     fun seedHistory() = runBlocking {
         container.songs.deleteByNowPlaying(TEST_TITLE)
@@ -48,43 +57,76 @@ class MainScreensTest {
     fun cleanHistory() = runBlocking { container.songs.deleteByNowPlaying(TEST_TITLE) }
 
     @Test
-    fun everyMainScreenRenders() {
-        // Force and verify the orientation (headless emulators ignore rotation settings).
+    fun everyDestinationIsReachableAndBackWorks() {
         when (InstrumentationRegistry.getArguments().getString("orientation")) {
             "landscape" -> forceOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) { w, h -> w > h }
             "portrait" -> forceOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT) { w, h -> h > w }
         }
         rule.waitForIdle()
-        // The setup dialog only appears while notification access is missing.
-        // Match the dialog's own text: "Open settings" is also a button label on the Home notices.
-        if (rule.onAllNodes(hasText("Click on the gear", substring = true)).fetchSemanticsNodes().isNotEmpty()) {
-            screenshot("0_setup_dialog")
-            rule.onNode(hasText("No")).performClick()
+
+        // Onboarding opens by itself while setup is incomplete.
+        if (exists(R.string.onboarding_intro)) {
+            node(R.string.step_access_title).assertExists()
+            screenshot("0_onboarding")
+            back()
         }
 
-        rule.onNode(hasText("Now Playing to Spotify")).assertExists()
-        scrollListTo(TEST_TITLE)
-        rule.onAllNodes(hasText(TEST_TITLE)).onFirst().assertExists()
+        // Home
+        rule.onNode(hasText(s(R.string.app_name))).assertExists()
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(TEST_TITLE))
         screenshot("1_home")
 
+        // Song detail (screen on phones, pane on wide windows)
         rule.onAllNodes(hasText(TEST_TITLE)).onFirst().assertIsDisplayed().performClick()
-        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Song recognize by Google:")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(hasText("UI Test Song by: Test Artist")).onFirst().assertExists()
+        rule.waitUntil(5_000) { exists(R.string.detail_recognized) }
         screenshot("2_detail")
-
-        // Single-pane: back to the list. Two-pane: the list is still visible.
-        if (rule.onAllNodes(hasContentDescription("Back")).fetchSemanticsNodes().isNotEmpty()) {
-            rule.onNode(hasContentDescription("Back")).performClick()
+        if (rule.onAllNodes(hasContentDescription(s(R.string.back))).fetchSemanticsNodes().isNotEmpty()) {
+            back()
+            rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription(s(R.string.settings))).fetchSemanticsNodes().isNotEmpty() }
         }
-        rule.onNode(hasContentDescription("Settings")).performClick()
-        rule.onNode(hasText("Connect to spotify")).assertExists()
-        screenshot("3_settings")
 
-        // Scroll first, as a user would: at 200% font on small phones the entry is below the fold.
-        rule.onNode(hasText("Connect to spotify")).performScrollTo().performClick()
-        rule.onNode(hasText("synchronize the playlist")).performScrollTo().assertIsDisplayed()
-        rule.onNode(hasText("Connect")).performScrollTo().assertIsDisplayed()
-        screenshot("4_spotify")
+        // Settings hub
+        rule.onNode(hasContentDescription(s(R.string.settings))).performClick()
+        node(R.string.section_account).assertExists()
+        screenshot("3_settings")
+        node(R.string.row_donate_title).performScrollTo().assertIsDisplayed()
+        screenshot("3b_settings_bottom")
+
+        // Detection rules -> back to Settings
+        node(R.string.row_detection_title).performScrollTo().performClick()
+        node(R.string.detection_packages).assertExists()
+        screenshot("4_detection")
+        back()
+        node(R.string.row_detection_title).assertExists()
+
+        // Detect -> back
+        rule.onAllNodes(hasText(s(R.string.action_detect))).onFirst().performScrollTo().performClick()
+        node(R.string.detect_intro).assertExists()
+        screenshot("5_detect")
+        back()
+
+        // Help -> back
+        node(R.string.row_how_title).performScrollTo().performClick()
+        node(R.string.faq_title).assertExists()
+        screenshot("6_help")
+        back()
+
+        // Diagnostics -> back
+        node(R.string.row_diagnostics_title).performScrollTo().performClick()
+        node(R.string.diagnostics_intro).assertExists()
+        rule.onAllNodes(hasText("Now Playing to Spotify diagnostics", substring = true)).onFirst().assertExists()
+        screenshot("7_diagnostics")
+        back()
+
+        // Back to Home; onboarding is reachable again from Home while setup is incomplete.
+        back()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription(s(R.string.settings))).fetchSemanticsNodes().isNotEmpty() }
+        if (exists(R.string.notice_setup_action)) {
+            node(R.string.notice_setup_action).performScrollTo().performClick()
+            node(R.string.onboarding_intro).assertExists()
+            back()
+        }
+        rule.onNode(hasContentDescription(s(R.string.settings))).assertIsDisplayed()
     }
 
     private fun forceOrientation(orientation: Int, ok: (width: Int, height: Int) -> Boolean) {
@@ -93,10 +135,6 @@ class MainScreensTest {
             val m = rule.activity.resources.displayMetrics
             ok(m.widthPixels, m.heightPixels)
         }
-    }
-
-    private fun scrollListTo(text: String) {
-        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text))
     }
 
     private fun screenshot(screen: String) {

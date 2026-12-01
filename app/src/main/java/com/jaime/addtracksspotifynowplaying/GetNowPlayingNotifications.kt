@@ -33,7 +33,7 @@ class GetNowPlayingNotifications : NotificationListenerService() {
         super.onCreate()
         val container = appContainer
         scope.launch {
-            if (isNetworkAvailable()) container.actions.verifyLogin() else container.toast("Connect to Internet, please")
+            if (isNetworkAvailable()) container.actions.verifyLogin() else container.toast(R.string.toast_offline)
         }
     }
 

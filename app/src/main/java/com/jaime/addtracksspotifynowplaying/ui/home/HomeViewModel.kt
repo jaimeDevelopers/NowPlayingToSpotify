@@ -7,6 +7,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.jaime.addtracksspotifynowplaying.AppContainer
+import com.jaime.addtracksspotifynowplaying.R
 import com.jaime.addtracksspotifynowplaying.data.db.Song
 import com.jaime.addtracksspotifynowplaying.data.settings.Settings
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     val settings: StateFlow<Settings?> = container.settings.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    fun dismissUnmatched(channels: Set<String>) {
+        viewModelScope.launch { container.settings.dismissUnmatched(channels) }
+    }
+
     fun dismissBatteryHint() {
         viewModelScope.launch { container.settings.dismissBatteryHint() }
     }
@@ -36,7 +41,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             if (container.settings.current().spotifyEnabled && listenerEnabled) {
                 container.actions.sync()
             } else {
-                container.toast("Please, first enable spotify and notification listener")
+                container.toast(R.string.toast_setup_first)
             }
         }
     }

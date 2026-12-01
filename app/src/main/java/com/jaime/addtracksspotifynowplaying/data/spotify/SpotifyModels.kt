@@ -15,7 +15,11 @@ val SpotifyJson = Json {
 }
 
 @Serializable
-data class SpotifyUser(val id: String)
+data class SpotifyUser(
+    val id: String,
+    /** Still returned for Development-Mode apps (only country/email/product/followers were removed). */
+    @SerialName("display_name") val displayName: String? = null,
+)
 
 @Serializable
 data class Paging<T>(

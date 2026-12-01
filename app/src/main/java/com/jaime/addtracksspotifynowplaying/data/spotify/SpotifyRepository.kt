@@ -9,6 +9,9 @@ import com.jaime.addtracksspotifynowplaying.data.db.Song
 import com.jaime.addtracksspotifynowplaying.data.db.SongStore
 import com.jaime.addtracksspotifynowplaying.data.settings.AppSettings
 import com.jaime.addtracksspotifynowplaying.data.settings.PlaylistInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -31,16 +34,26 @@ class SpotifyRepository(
     private val clock: () -> Date = { Date() },
 ) {
 
+    private val _accountName = MutableStateFlow<String?>(null)
+
+    /** Spotify display name of the connected account; kept in memory only. */
+    val accountName: StateFlow<String?> = _accountName.asStateFlow()
+
     /** Original `Spotify.Check`: validates the stored token and marks Spotify as enabled. */
     suspend fun verifyLogin(): Boolean {
         if (settings.accessToken() == null) return false
-        return when (apiCall { api.me() }) {
+        return when (val result = apiCall { api.me() }) {
             is ApiResult.Success -> {
                 settings.setSpotifyEnabled(true)
+                _accountName.value = result.value.displayName?.takeIf { it.isNotBlank() } ?: result.value.id
                 true
             }
             is ApiResult.Failure -> false
         }
+    }
+
+    fun forgetAccount() {
+        _accountName.value = null
     }
 
     /** Original `initPlaylist`: find-or-create the playlist, then reload it into the history. */

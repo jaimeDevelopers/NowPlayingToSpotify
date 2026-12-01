@@ -13,7 +13,7 @@ import com.jaime.addtracksspotifynowplaying.ui.isNowPlayingLikelyAvailable
 import com.jaime.addtracksspotifynowplaying.ui.isNowPlayingProviderInstalled
 import com.jaime.addtracksspotifynowplaying.ui.listenerComponent
 import com.jaime.addtracksspotifynowplaying.ui.openBatterySettings
-import com.jaime.addtracksspotifynowplaying.ui.openNotificationListenerSettings
+import com.jaime.addtracksspotifynowplaying.ui.openNotificationAccess
 import com.jaime.addtracksspotifynowplaying.ui.startFirstAvailable
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -58,7 +58,7 @@ class SettingsIntentsTest {
 
     @Test
     fun notificationListenerSettingsOpen() {
-        assertTrue(context.openNotificationListenerSettings())
+        assertTrue(context.openNotificationAccess())
     }
 
     @Test
