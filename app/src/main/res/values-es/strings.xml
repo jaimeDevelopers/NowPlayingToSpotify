@@ -34,7 +34,7 @@
     <string name="status_no_now_playing_title">Este teléfono no parece tener Now Playing</string>
     <string name="status_no_now_playing_body">Esta app añade las canciones que reconoce la función Now Playing de los Pixel (Pixel 2 y posteriores). Sin ella no se puede detectar ninguna canción. Si es un Pixel con Now Playing activado, este mensaje desaparece tras la primera canción reconocida.</string>
     <string name="status_waiting_title">Esperando a Now Playing</string>
-    <string name="status_waiting_body">Todavía no ha llegado ninguna notificación de Now Playing. Activa Now Playing en los ajustes del teléfono (busca \"Now Playing\") o deja que la app la busque.</string>
+    <string name="status_waiting_body">Todavía no ha llegado ninguna notificación de Now Playing. Activa Now Playing (busca «Now Playing» en Ajustes). En un Pixel 6 o posterior también necesitas las notificaciones de Now Playing que Google está recuperando: actualiza Now Playing y Android System Intelligence y permite sus notificaciones. Google las está activando poco a poco; hasta que lo haga en este teléfono, aquí no aparecerá ninguna canción.</string>
     <string name="status_battery_title">Opcional: uso de batería</string>
     <string name="status_battery_body">Si se pierden canciones con la pantalla apagada, puede que el teléfono esté deteniendo la app en segundo plano. Permitir el uso de batería sin restricciones puede ayudar.</string>
     <string name="status_battery_action">Ajustes de batería</string>
@@ -258,4 +258,7 @@
     <string name="detect_report">Informar de este tipo</string>
     <string name="detect_report_title">Informe del tipo de notificación</string>
     <string name="detect_fields">Campos: %1$s</string>
+    <string name="np2026_title">Pixel 6 o posterior</string>
+    <string name="np2026_body">Desde marzo de 2026 Now Playing es una app independiente y durante meses dejó de mostrar la notificación de la canción que lee esta app. Google está recuperando estas notificaciones poco a poco. Para recibirlas:\n1. Actualiza Now Playing y Android System Intelligence en Play Store.\n2. Ve a Ajustes → Pantalla → Pantalla de bloqueo → Now Playing → Notificaciones y permite las notificaciones de Android System Intelligence (en algunas versiones: ajustes de Now Playing → Notificaciones).\nHasta que Google active las notificaciones en tu teléfono, aquí no aparecerá ninguna canción, aunque todo esté configurado.</string>
+    <string name="action_open_now_playing">Ajustes de Now Playing</string>
 </resources>

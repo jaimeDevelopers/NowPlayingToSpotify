@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.ui.onboarding
 
+import com.jaime.addtracksspotifynowplaying.ui.components.ModernPixelNote
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -68,6 +69,7 @@ fun OnboardingScreen(viewModel: SettingsViewModel, onDone: () -> Unit) {
                     Text(stringResource(R.string.action_open_access))
                 }
             }
+            ModernPixelNote()
             Step(
                 stringResource(R.string.step_sync_title),
                 stringResource(R.string.step_sync_body, s.settings.playlistName),

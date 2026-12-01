@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.ui.settings
 
+import com.jaime.addtracksspotifynowplaying.ui.components.ModernPixelNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -92,6 +93,7 @@ fun DetectScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { Text(stringResource(R.string.detect_intro), style = MaterialTheme.typography.bodyMedium) }
+            item { ModernPixelNote() }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {

@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.ui.settings
 
+import com.jaime.addtracksspotifynowplaying.ui.components.ModernPixelNote
 import com.jaime.addtracksspotifynowplaying.core.NotificationFilter
 import com.jaime.addtracksspotifynowplaying.ui.packageVersion
 import android.content.ClipData
@@ -53,6 +54,8 @@ fun HelpScreen(onBack: () -> Unit) {
             Heading(stringResource(R.string.help_how_title))
             Text(stringResource(R.string.help_how_body), style = MaterialTheme.typography.bodyLarge)
             Heading(stringResource(R.string.faq_title))
+            // Always shown here: the 2026 Now Playing change is the most likely "no songs" cause on Pixel 6+.
+            ModernPixelNote(onlyIfModern = false)
             listOf(
                 R.string.faq_q1 to R.string.faq_a1,
                 R.string.faq_q2 to R.string.faq_a2,

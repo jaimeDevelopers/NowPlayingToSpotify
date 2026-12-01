@@ -1,5 +1,6 @@
 package com.jaime.addtracksspotifynowplaying.ui.home
 
+import com.jaime.addtracksspotifynowplaying.ui.components.openNowPlayingSettings
 import com.jaime.addtracksspotifynowplaying.core.ReviewCandidate
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.FlowRow
@@ -123,6 +124,7 @@ fun HomeScreen(
             onOpenPhoneSettings = {
                 if (!context.startActivitySafely(Intent(Settings.ACTION_SETTINGS))) manualText = R.string.manual_settings
             },
+            onOpenNowPlaying = { context.openNowPlayingSettings() },
             onUseReview = viewModel::acceptReview,
             onDismissReview = viewModel::dismissReview,
             onOpenBattery = { if (!context.openBatterySettings()) manualText = R.string.manual_battery },
@@ -209,6 +211,7 @@ private fun LazyListScope.statusNotices(
     onOpenOnboarding: () -> Unit,
     onOpenDetect: () -> Unit,
     onOpenPhoneSettings: () -> Unit,
+    onOpenNowPlaying: () -> Unit,
     onUseReview: (ReviewCandidate) -> Unit,
     onDismissReview: (ReviewCandidate) -> Unit,
     onOpenBattery: () -> Unit,
@@ -252,6 +255,7 @@ private fun LazyListScope.statusNotices(
                 body = stringResource(R.string.status_waiting_body),
             ) {
                 TextButton(onClick = onOpenDetect) { Text(stringResource(R.string.action_detect)) }
+                TextButton(onClick = onOpenNowPlaying) { Text(stringResource(R.string.action_open_now_playing)) }
                 TextButton(onClick = onOpenPhoneSettings) { Text(stringResource(R.string.action_phone_settings)) }
             }
         }

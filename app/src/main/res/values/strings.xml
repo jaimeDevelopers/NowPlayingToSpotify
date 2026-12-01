@@ -36,7 +36,7 @@
     <string name="status_no_now_playing_title">This phone doesn\'t seem to have Now Playing</string>
     <string name="status_no_now_playing_body">This app adds the songs recognized by Pixel\'s Now Playing feature (Pixel 2 and newer). Without it no songs can be detected. If this is a Pixel with Now Playing turned on, this message disappears after the first recognized song.</string>
     <string name="status_waiting_title">Waiting for Now Playing</string>
-    <string name="status_waiting_body">No Now Playing notification has arrived yet. Turn on Now Playing in your phone settings (search for \"Now Playing\"), or let the app look for it.</string>
+    <string name="status_waiting_body">No Now Playing notification has arrived yet. Turn on Now Playing (search for \"Now Playing\" in Settings). On a Pixel 6 or newer you also need the Now Playing notifications Google is bringing back: update Now Playing and Android System Intelligence and allow their notifications. Google is turning them on gradually; until it does on this phone, no songs appear here.</string>
     <string name="status_battery_title">Optional: battery usage</string>
     <string name="status_battery_body">If songs are missed while the screen is off, your phone may be stopping the app in the background. Allowing unrestricted battery use can help.</string>
     <string name="status_battery_action">Battery settings</string>
@@ -260,4 +260,7 @@
     <string name="detect_report">Report this type</string>
     <string name="detect_report_title">Notification type report</string>
     <string name="detect_fields">Fields: %1$s</string>
+    <string name="np2026_title">Pixel 6 or newer</string>
+    <string name="np2026_body">Since March 2026 Now Playing is a separate app, and for months it stopped showing the song notification this app reads. Google is bringing these notifications back gradually. To get them:\n1. Update Now Playing and Android System Intelligence in the Play Store.\n2. Go to Settings → Display → Lock screen → Now Playing → Notifications and allow Android System Intelligence notifications (on some versions: Now Playing settings → Notifications).\nUntil Google turns the notifications on for your phone, no songs can appear here, even with everything set up.</string>
+    <string name="action_open_now_playing">Now Playing settings</string>
 </resources>
