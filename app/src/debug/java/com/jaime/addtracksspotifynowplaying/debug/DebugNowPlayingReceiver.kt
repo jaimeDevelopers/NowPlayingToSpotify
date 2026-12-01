@@ -39,6 +39,14 @@ class DebugNowPlayingReceiver : BroadcastReceiver() {
             try {
                 val result = when (mode) {
                     "process" -> container.processor.process(title.orEmpty(), lang)
+                    // Real search results for the matching evaluation: --es id <case-id>
+                    "record" -> MatchingRecorder.record(
+                        container,
+                        java.io.File(context.filesDir, "matching"),
+                        intent.getStringExtra("id") ?: "case",
+                        title.orEmpty(),
+                        lang,
+                    )
                     "preview" -> {
                         if (!container.detectionConfig.value.matches(pkg, channel) || title == null) {
                             "Ignored"
